@@ -11,5 +11,8 @@ object E2EArguments {
   val apiKey: String get() = argument("apiKey")
   val apiEndpoint: String get() = argument("apiEndpoint")
 
+  /** Key that can update flags, used only by the streaming patch tests. */
+  val publicApiKey: String get() = argument("publicApiKey")
+
   private fun argument(name: String): String = InstrumentationRegistry.getArguments().getString(name).orEmpty()
 }
