@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.4.0](https://github.com/bucketeer-io/android-client-sdk/compare/v2.3.1...v2.4.0) (2026-12-01)
+
+
+### Features
+
+* support SSE for update evaluation ([#269](https://github.com/bucketeer-io/android-client-sdk/issues/269)) ([9f93c63](https://github.com/bucketeer-io/android-client-sdk/commit/9f93c631dd5d9ae770d80e5f305ae821e78a1d22))
+
+
+### Bug Fixes
+
+* **user:** make UserHolder safe to update and read from two threads ([#259](https://github.com/bucketeer-io/android-client-sdk/issues/259)) ([4b4d817](https://github.com/bucketeer-io/android-client-sdk/commit/4b4d8178588df922fc6010d8ca8c2e830600be74))
+
 ## [2.3.1](https://github.com/bucketeer-io/android-client-sdk/compare/v2.3.0...v2.3.1) (2026-05-11)
 
 
