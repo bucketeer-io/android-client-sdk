@@ -11,3 +11,10 @@ const val FEATURE_ID_JSON = "feature-android-e2e-json"
 
 const val GOAL_ID = "goal-android-e2e-1"
 const val GOAL_VALUE = 1.0
+
+// The holdout group "Holdout for E2E tests" in the e2e environment holds out
+// HOLDOUT_USER_ID for FEATURE_ID_HOLDOUT. It is set up by hand in the console
+// and stops on 2030/03/04.
+const val FEATURE_ID_HOLDOUT = "feature-android-server-e2e-holdout"
+const val HOLDOUT_USER_ID = "bucketeer-android-holdout-user-id-1"
+const val HOLDOUT_GROUP_ID = "887c38d2-6d9b-49a6-af97-2b486893c227"
