@@ -278,6 +278,82 @@ internal class EventAdapterFactoryTest {
             ),
         ),
     ),
+
+    @Suppress("EnumEntryName", "ktlint:standard:enum-entry-name-case")
+    Evaluation_Holdout(
+      json =
+        """
+        |{
+        |  "id": "event_id",
+        |  "type": 3,
+        |  "event": {
+        |    "timestamp": 1660210923777,
+        |    "featureId": "feature_id_value",
+        |    "featureVersion": 2,
+        |    "userId": "user_id_value",
+        |    "variationId": "variation_id_value",
+        |    "user": {
+        |      "id": "user_id_value",
+        |      "data": {
+        |        "gender": "male",
+        |        "age": "40"
+        |      }
+        |    },
+        |    "reason": {
+        |      "type": "HOLDOUT",
+        |      "ruleId": "",
+        |      "holdoutGroupId": "holdout_group_1"
+        |    },
+        |    "tag": "tag_value",
+        |    "sourceId": 1,
+        |    "sdkVersion": "2.0.1",
+        |    "metadata": {
+        |      "app_version": "1.2.3",
+        |      "os_version": "os_version_value",
+        |      "device_model": "device_model_value"
+        |    },
+        |    "@type": "type.googleapis.com/bucketeer.event.client.EvaluationEvent"
+        |  }
+        |}
+        """.trimMargin(),
+      event =
+        Event(
+          id = "event_id",
+          type = EventType.EVALUATION,
+          event =
+            EventData.EvaluationEvent(
+              timestamp = 1660210923777,
+              featureId = "feature_id_value",
+              featureVersion = 2,
+              userId = "user_id_value",
+              variationId = "variation_id_value",
+              user =
+                User(
+                  id = "user_id_value",
+                  data =
+                    mapOf(
+                      "gender" to "male",
+                      "age" to "40",
+                    ),
+                ),
+              reason =
+                Reason(
+                  type = ReasonType.HOLDOUT,
+                  ruleId = "",
+                  holdoutGroupId = "holdout_group_1",
+                ),
+              tag = "tag_value",
+              sourceId = SourceId.ANDROID,
+              sdkVersion = "2.0.1",
+              metadata =
+                mapOf(
+                  "app_version" to "1.2.3",
+                  "os_version" to "os_version_value",
+                  "device_model" to "device_model_value",
+                ),
+            ),
+        ),
+    ),
     Metrics(
       json =
         """

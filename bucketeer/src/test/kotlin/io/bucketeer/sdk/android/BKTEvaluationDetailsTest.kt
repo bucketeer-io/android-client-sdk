@@ -515,6 +515,7 @@ class BKTEvaluationDetailsTest {
       BKTEvaluationDetails.Reason.PREREQUISITE,
       BKTEvaluationDetails.Reason.from("PREREQUISITE"),
     )
+    assertEquals(BKTEvaluationDetails.Reason.HOLDOUT, BKTEvaluationDetails.Reason.from("HOLDOUT"))
 
     // Test cases for error reason types
     assertEquals(
