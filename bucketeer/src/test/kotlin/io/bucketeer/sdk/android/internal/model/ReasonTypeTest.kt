@@ -12,6 +12,7 @@ class ReasonTypeTest {
     assertEquals(ReasonType.DEFAULT, ReasonType.from("DEFAULT"))
     assertEquals(ReasonType.OFF_VARIATION, ReasonType.from("OFF_VARIATION"))
     assertEquals(ReasonType.PREREQUISITE, ReasonType.from("PREREQUISITE"))
+    assertEquals(ReasonType.HOLDOUT, ReasonType.from("HOLDOUT"))
 
     // Test error evaluation reasons
     assertEquals(ReasonType.ERROR_NO_EVALUATIONS, ReasonType.from("ERROR_NO_EVALUATIONS"))
@@ -58,6 +59,7 @@ class ReasonTypeTest {
         ReasonType.CLIENT,
         ReasonType.OFF_VARIATION,
         ReasonType.PREREQUISITE,
+        ReasonType.HOLDOUT,
         ReasonType.ERROR_NO_EVALUATIONS,
         ReasonType.ERROR_FLAG_NOT_FOUND,
         ReasonType.ERROR_WRONG_TYPE,

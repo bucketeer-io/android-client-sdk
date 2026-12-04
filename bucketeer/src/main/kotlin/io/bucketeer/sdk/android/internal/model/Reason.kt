@@ -6,4 +6,5 @@ import com.squareup.moshi.JsonClass
 data class Reason(
   val type: ReasonType,
   val ruleId: String = "",
+  val holdoutGroupId: String? = null,
 )

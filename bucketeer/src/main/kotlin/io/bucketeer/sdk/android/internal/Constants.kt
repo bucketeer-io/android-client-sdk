@@ -2,7 +2,12 @@ package io.bucketeer.sdk.android.internal
 
 internal object Constants {
   const val PREFERENCES_NAME = "bucketeer"
-  const val PREFERENCE_KEY_USER_EVALUATION_ID = "user_evaluations_id"
+
+  // Renamed from "user_evaluations_id". Older SDK versions did not know the HOLDOUT reason and
+  // saved it as DEFAULT without the holdout group ID. While the saved ID stays the same, the
+  // server sends nothing new, so that data would never be replaced. The new key starts empty, so
+  // the first fetch after the update gets all evaluations again and replaces the old data.
+  const val PREFERENCE_KEY_USER_EVALUATION_ID = "user_evaluations_id_v2"
   const val PREFERENCE_KEY_FEATURE_TAG = "feature_tag"
   const val PREFERENCE_KEY_EVALUATED_AT = "evaluated_at"
   const val PREFERENCE_KEY_USER_ATTRIBUTES_UPDATED = "user_attributes_updated"

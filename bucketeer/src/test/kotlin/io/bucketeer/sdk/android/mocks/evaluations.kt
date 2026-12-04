@@ -125,6 +125,24 @@ val stringEvaluation: Evaluation by lazy {
   )
 }
 
+val holdoutEvaluation: Evaluation by lazy {
+  Evaluation(
+    id = "test-feature-1:9:holdoutEvaluation",
+    featureId = "holdoutEvaluation",
+    featureVersion = 9,
+    userId = "user id 1",
+    variationId = "test-feature-1-variation-A",
+    variationName = "test variation name1",
+    variationValue = "test variation value1",
+    reason =
+      Reason(
+        type = ReasonType.HOLDOUT,
+        ruleId = "",
+        holdoutGroupId = "holdout_group_1",
+      ),
+  )
+}
+
 val intValueEvaluation: Evaluation by lazy {
   Evaluation(
     id = "test-feature-1:9:intValueEvaluation",
