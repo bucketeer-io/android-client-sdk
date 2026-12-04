@@ -135,7 +135,7 @@ internal open class DataModule(
         .add(
           ReasonType::class.java,
           EnumJsonAdapter.create(ReasonType::class.java).withUnknownFallback(
-            ReasonType.DEFAULT,
+            ReasonType.ERROR_EXCEPTION,
           ),
         ).add(ApiIdAdapter())
         .build()
