@@ -57,21 +57,12 @@ internal class EvaluationInteractor(
     evaluationStorage.setUserAttributesUpdated()
   }
 
-  private fun getEvaluations(
-    user: User,
-    timeoutMillis: Long?,
+  private fun handleEvaluationsResult(
+    result: GetEvaluationsResult,
     inputs: StoredRequestInputs,
   ): GetEvaluationsResult {
     val currentEvaluationsId = inputs.currentEvaluationsId
     val userAttributesState = inputs.userAttributesState
-
-    val condition =
-      UserEvaluationCondition(
-        evaluatedAt = inputs.evaluatedAt,
-        userAttributesUpdated = userAttributesState.userAttributesUpdated,
-      )
-
-    val result = apiClient.getEvaluations(user, currentEvaluationsId, timeoutMillis, condition)
 
     when (result) {
       is GetEvaluationsResult.Success -> {
@@ -159,6 +150,7 @@ internal class EvaluationInteractor(
   ): GetEvaluationsResult {
     var featureTag: String? = null
     val inputs: StoredRequestInputs
+    val result: GetEvaluationsResult
     try {
       featureTag = evaluationStorage.getFeatureTag()
       inputs =
@@ -167,14 +159,21 @@ internal class EvaluationInteractor(
           evaluatedAt = evaluationStorage.getEvaluatedAt(),
           userAttributesState = evaluationStorage.getUserAttributesState(),
         )
+      val condition =
+        UserEvaluationCondition(
+          evaluatedAt = inputs.evaluatedAt,
+          userAttributesUpdated = inputs.userAttributesState.userAttributesUpdated,
+        )
+      result = apiClient.getEvaluations(user, inputs.currentEvaluationsId, timeoutMillis, condition)
     } catch (ex: Exception) {
-      // The request is not sent, so nothing was reported yet: this is a sync failure.
+      // The server did not answer, so nothing was reported yet: this is a sync failure. For example a
+      // storage read that fails, or a request that cannot be built (a negative timeout).
       val failure = fetchFailure(ex, featureTag)
       syncReporter.reportFailure(BKTEvaluationSyncStatus.Source.POLLING, failure.error)
       return failure
     }
     try {
-      return getEvaluations(user = user, timeoutMillis = timeoutMillis, inputs = inputs)
+      return handleEvaluationsResult(result = result, inputs = inputs)
     } catch (ex: Exception) {
       // The server answered and that was already reported. A storage write failure after that is
       // not a sync failure.

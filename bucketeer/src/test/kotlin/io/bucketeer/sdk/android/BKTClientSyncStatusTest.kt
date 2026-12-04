@@ -166,6 +166,28 @@ class BKTClientSyncStatusTest {
     }
   }
 
+  @Test
+  fun `an init whose request cannot be built returns the error, and gives FAILING with that error`() {
+    val client = newClient(DataModule(ApplicationProvider.getApplicationContext(), user1, config, inMemoryDB = true))
+    val listener = RecordingListener().also { client.addEvaluationSyncStatusListener(it) }
+    try {
+      // OkHttp rejects a negative timeout while the request is built, before anything is sent.
+      val result = client.initializeInternal(-1).get()
+      idleMain()
+
+      assertThat(result).isInstanceOf(BKTException.IllegalStateException::class.java)
+      assertThat(server.requestCount).isEqualTo(0)
+      val status = client.evaluationSyncStatus()
+      assertThat(status.state).isEqualTo(FAILING)
+      assertThat(status.lastError?.cause).isSameInstanceAs(result)
+      assertThat(status.lastError?.source).isEqualTo(POLLING)
+      assertThat(listener.calls.map { it.state }).containsExactly(INITIALIZING, FAILING).inOrder()
+      assertThat(listener.calls.last()).isEqualTo(status)
+    } finally {
+      closeClient(client)
+    }
+  }
+
   private fun newClient(dataModule: DataModule): BKTClientImpl =
     BKTClientImpl(
       context = ApplicationProvider.getApplicationContext(),

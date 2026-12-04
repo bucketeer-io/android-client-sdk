@@ -27,7 +27,8 @@ import org.robolectric.RobolectricTestRunner
 /**
  * How EvaluationInteractor.fetch() reports to the sync status: a success is reported as soon as
  * the server answers (before the storage write and the "Nothing to sync" return), and a failure
- * with the same error fetch() returns. A storage read that fails before the request is a failure.
+ * with the same error fetch() returns. Anything that fails before the server answers (a storage
+ * read, building the request) is a failure.
  * A storage write that fails after the server answered is not reported.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -142,6 +143,18 @@ class EvaluationInteractorSyncReportTest {
     storage.throwOnRead = true
 
     val result = interactor.fetch(user1, null)
+
+    assertThat(result).isInstanceOf(GetEvaluationsResult.Failure::class.java)
+    assertThat(server.requestCount).isEqualTo(0)
+    val report = reporter.reports.single() as Report.Failure
+    assertThat(report.source).isEqualTo(POLLING)
+    assertThat(report.error).isSameInstanceAs((result as GetEvaluationsResult.Failure).error)
+  }
+
+  @Test
+  fun `a request that cannot be built reports a polling failure with the same error it returns`() {
+    // OkHttp rejects a negative timeout while the request is built, before anything is sent.
+    val result = interactor.fetch(user1, -1)
 
     assertThat(result).isInstanceOf(GetEvaluationsResult.Failure::class.java)
     assertThat(server.requestCount).isEqualTo(0)
