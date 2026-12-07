@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.4.0](https://github.com/bucketeer-io/android-client-sdk/compare/v2.3.1...v2.4.0) (2026-12-07)
+
+
+### Features
+
+* add the HOLDOUT evaluation reason ([#277](https://github.com/bucketeer-io/android-client-sdk/issues/277)) ([4e732b4](https://github.com/bucketeer-io/android-client-sdk/commit/4e732b45290fcf9ef70f413daed48faf31eaeb8b))
+* **sample:** add a streaming switch to the sample app ([#261](https://github.com/bucketeer-io/android-client-sdk/issues/261)) ([e31e85e](https://github.com/bucketeer-io/android-client-sdk/commit/e31e85e6c4986d23f3bf67574df22dcdadc82b9e))
+* support SSE for update evaluation ([#269](https://github.com/bucketeer-io/android-client-sdk/issues/269)) ([9f93c63](https://github.com/bucketeer-io/android-client-sdk/commit/9f93c631dd5d9ae770d80e5f305ae821e78a1d22))
+
+
+### Bug Fixes
+
+* read an unknown reason type as ERROR_EXCEPTION, as documented ([#278](https://github.com/bucketeer-io/android-client-sdk/issues/278)) ([7eec454](https://github.com/bucketeer-io/android-client-sdk/commit/7eec45489572c2cf7c7ee33f427a2e26792d6331))
+* **user:** make UserHolder safe to update and read from two threads ([#259](https://github.com/bucketeer-io/android-client-sdk/issues/259)) ([4b4d817](https://github.com/bucketeer-io/android-client-sdk/commit/4b4d8178588df922fc6010d8ca8c2e830600be74))
+
 ## [2.3.1](https://github.com/bucketeer-io/android-client-sdk/compare/v2.3.0...v2.3.1) (2026-05-11)
 
 
