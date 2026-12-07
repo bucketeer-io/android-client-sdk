@@ -9,6 +9,7 @@ package io.bucketeer.sdk.android.internal.model
  * - DEFAULT: Using the default strategy
  * - OFF_VARIATION: Feature flag is off
  * - PREREQUISITE: Evaluated via a prerequisite flag
+ * - HOLDOUT: The user is held out by a holdout group and got its holdout variation
  *
  * Error evaluation reasons:
  * - ERROR_NO_EVALUATIONS: No evaluations performed
@@ -28,6 +29,7 @@ enum class ReasonType {
   DEFAULT,
   OFF_VARIATION,
   PREREQUISITE,
+  HOLDOUT,
 
   @Deprecated("CLIENT is deprecated. Use error-prefixed reason types instead.")
   CLIENT,

@@ -1,7 +1,9 @@
 package io.bucketeer.sdk.android.internal.evaluation.db
 
+import android.content.ContentValues
 import android.content.Context
 import android.content.SharedPreferences
+import android.database.sqlite.SQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.test.core.app.ApplicationProvider
 import com.squareup.moshi.Moshi
@@ -121,5 +123,30 @@ class EvaluationSQLDaoImplTest {
     // should success save the data
     assert(sqlDao.get(user1.id) == listOf(evaluation1, evaluation2))
     assert(sqlDao.get(user2.id) == listOf(evaluation3, evaluation4))
+  }
+
+  @Test
+  fun `get - evaluation saved by an older SDK version without holdoutGroupId`() {
+    // The JSON an older SDK version saved: its reason had no holdoutGroupId field
+    val json =
+      """
+      {"id":"test-feature-1:9:user id 1","featureId":"test-feature-1","featureVersion":9,
+      "userId":"user id 1","variationId":"test-feature-1-variation-A",
+      "variationName":"test variation name1","variationValue":"test variation value1",
+      "reason":{"type":"DEFAULT","ruleId":""}}
+      """.trimIndent()
+    openHelper.writableDatabase.insert(
+      EvaluationEntity.TABLE_NAME,
+      SQLiteDatabase.CONFLICT_REPLACE,
+      ContentValues().apply {
+        put(EvaluationEntity.COLUMN_USER_ID, user1.id)
+        put(EvaluationEntity.COLUMN_FEATURE_ID, evaluation1.featureId)
+        put(EvaluationEntity.COLUMN_EVALUATION, json)
+      },
+    )
+
+    val actual = sqlDao.get(user1.id)
+
+    assert(actual == listOf(evaluation1))
   }
 }

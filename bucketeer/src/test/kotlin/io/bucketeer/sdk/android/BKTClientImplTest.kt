@@ -26,6 +26,7 @@ import io.bucketeer.sdk.android.internal.util.contains
 import io.bucketeer.sdk.android.mocks.booleanEvaluation
 import io.bucketeer.sdk.android.mocks.doubleEvaluation
 import io.bucketeer.sdk.android.mocks.evaluation1
+import io.bucketeer.sdk.android.mocks.holdoutEvaluation
 import io.bucketeer.sdk.android.mocks.intValueEvaluation
 import io.bucketeer.sdk.android.mocks.jsonEvaluation
 import io.bucketeer.sdk.android.mocks.stringEvaluation
@@ -644,6 +645,71 @@ class BKTClientImplTest {
           defaultValue = JSONObject("""{ "key1": "value-2" }"""),
         ).contains(JSONObject("""{ "key1": "value-2" }""")),
     ).isTrue()
+  }
+
+  @Test
+  fun `stringVariationDetails - holdout`() {
+    server.enqueue(
+      MockResponse()
+        .setResponseCode(200)
+        .setBody(
+          moshi
+            .adapter(GetEvaluationsResponse::class.java)
+            .toJson(
+              GetEvaluationsResponse(
+                evaluations =
+                  UserEvaluations(
+                    id = "id_value",
+                    evaluations = listOf(holdoutEvaluation),
+                    createdAt = "1690798021",
+                    forceUpdate = true,
+                  ),
+                userEvaluationsId = "user_evaluations_id_value",
+              ),
+            ),
+        ),
+    )
+
+    val initializeFuture =
+      BKTClient.initialize(
+        ApplicationProvider.getApplicationContext(),
+        config,
+        user1.toBKTUser(),
+        1000,
+      )
+    initializeFuture.get()
+
+    val expectedEvaluation = holdoutEvaluation
+    val actualEvaluationDetails =
+      BKTClient.getInstance().stringVariationDetails(expectedEvaluation.featureId, defaultValue = "1")
+    assertThat(actualEvaluationDetails).isEqualTo(
+      BKTEvaluationDetails(
+        featureId = expectedEvaluation.featureId,
+        featureVersion = expectedEvaluation.featureVersion,
+        userId = expectedEvaluation.userId,
+        variationId = expectedEvaluation.variationId,
+        variationName = expectedEvaluation.variationName,
+        variationValue = "test variation value1",
+        reason = BKTEvaluationDetails.Reason.HOLDOUT,
+      ),
+    )
+
+    @Suppress("DEPRECATION")
+    val actualEvaluation = BKTClient.getInstance().evaluationDetails(expectedEvaluation.featureId)
+    // The deprecated BKTEvaluation.Reason has no HOLDOUT, so it falls back to DEFAULT
+    assertThat(actualEvaluation).isEqualTo(
+      @Suppress("DEPRECATION")
+      BKTEvaluation(
+        id = expectedEvaluation.id,
+        featureId = expectedEvaluation.featureId,
+        featureVersion = expectedEvaluation.featureVersion,
+        userId = expectedEvaluation.userId,
+        variationId = expectedEvaluation.variationId,
+        variationName = expectedEvaluation.variationName,
+        variationValue = "test variation value1",
+        reason = BKTEvaluation.Reason.DEFAULT,
+      ),
+    )
   }
 
   @Test

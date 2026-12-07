@@ -32,6 +32,7 @@ import io.bucketeer.sdk.android.internal.remote.ApiClient
 import io.bucketeer.sdk.android.internal.remote.ApiClientImpl
 import io.bucketeer.sdk.android.mocks.evaluation1
 import io.bucketeer.sdk.android.mocks.goalEvent1
+import io.bucketeer.sdk.android.mocks.holdoutEvaluation
 import io.bucketeer.sdk.android.mocks.internalErrorMetricsEvent1
 import io.bucketeer.sdk.android.mocks.latencyMetricsEvent1
 import io.bucketeer.sdk.android.mocks.sizeMetricsEvent1
@@ -130,6 +131,51 @@ class EventInteractorTest {
             variationId = evaluation1.variationId,
             user = user1,
             reason = evaluation1.reason,
+            tag = "feature_tag_value",
+            sourceId = config.sourceId,
+            sdkVersion = config.sdkVersion,
+            metadata =
+              mapOf(
+                "app_version" to "1.2.3",
+                "os_version" to "21",
+                "device_model" to "robolectric",
+              ),
+          ),
+      ),
+    )
+  }
+
+  @Test
+  fun `trackEvaluationEvent - holdout`() {
+    val listener = FakeEventUpdateListener()
+
+    interactor.setEventUpdateListener(listener)
+
+    interactor.trackEvaluationEvent("feature_tag_value", user1, holdoutEvaluation)
+
+    assertThat(listener.calls).hasSize(1)
+    assertThat(listener.calls[0]).hasSize(1)
+
+    val event = listener.calls[0][0]
+
+    assertThat(event).isEqualTo(
+      Event(
+        id = idGenerator.calls[0],
+        type = EventType.EVALUATION,
+        event =
+          EventData.EvaluationEvent(
+            timestamp = clock.currentTimeSecondsCalls[0],
+            featureId = holdoutEvaluation.featureId,
+            featureVersion = holdoutEvaluation.featureVersion,
+            userId = user1.id,
+            variationId = holdoutEvaluation.variationId,
+            user = user1,
+            reason =
+              Reason(
+                type = ReasonType.HOLDOUT,
+                ruleId = "",
+                holdoutGroupId = "holdout_group_1",
+              ),
             tag = "feature_tag_value",
             sourceId = config.sourceId,
             sdkVersion = config.sdkVersion,

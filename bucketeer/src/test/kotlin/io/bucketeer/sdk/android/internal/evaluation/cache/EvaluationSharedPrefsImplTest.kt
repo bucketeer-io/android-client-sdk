@@ -38,4 +38,20 @@ class EvaluationSharedPrefsImplTest {
     assert(sharedPrefsDao.featureTag == "tag2")
     assert(sharedPrefsDao.userAttributesUpdated.not())
   }
+
+  @Test
+  fun testIgnoresEvaluationsIdSavedByOlderVersion() {
+    val context: Context = ApplicationProvider.getApplicationContext()
+    val sharedPreferences =
+      context.getSharedPreferences(
+        Constants.PREFERENCES_NAME,
+        Context.MODE_PRIVATE,
+      )
+    // The key older SDK versions used, written as text on purpose
+    sharedPreferences.edit().putString("user_evaluations_id", "old_id").commit()
+
+    val sharedPrefsDao = EvaluationSharedPrefsImpl(sharedPreferences)
+
+    assert(sharedPrefsDao.currentEvaluationsId == "")
+  }
 }
