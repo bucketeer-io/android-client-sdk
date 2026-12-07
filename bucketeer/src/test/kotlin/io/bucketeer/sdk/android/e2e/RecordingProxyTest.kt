@@ -209,7 +209,9 @@ class RecordingProxyTest {
       .isTrue()
   }
 
-  @Test
+  // If stop() leaves the stream open, the backend keeps sending a byte a second, so the client's
+  // read timeout never fires. The test timeout ends that wait.
+  @Test(timeout = 30_000)
   fun stopEndsAnOpenStreamAndRefusesNewRequests() {
     backend.enqueue(MockResponse().setBody("a".repeat(1_000)).throttleBody(1, 1, TimeUnit.SECONDS))
 
