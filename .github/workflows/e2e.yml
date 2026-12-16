@@ -91,7 +91,7 @@ jobs:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: avd-v2-${{ matrix.api-level }}-${{ matrix.target }}-${{ matrix.arch }}
+          key: ${{ steps.avd-cache.outputs.cache-primary-key }}
 
       - name: Run Android integration tests (Shard ${{ matrix.shard }})
         env:
