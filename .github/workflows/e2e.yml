@@ -50,17 +50,19 @@ jobs:
           cache-provider: basic
           cache-read-only: false
 
-      - name: AVD cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Cache only a fresh AVD: created in this job, before any test runs, with no app installed
+      # and no app data on it. An AVD saved after the tests keeps what they installed and left
+      # behind, and fork pull requests can read the caches saved on main.
+      # So the AVD is saved right after it is created, and never after the tests.
+      # No restore-keys: a fallback could restore an older AVD that was saved after the tests.
+      - name: Restore AVD cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: avd-cache
         with:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: avd-${{ matrix.api-level }}-${{ matrix.target }}-${{ matrix.arch }}
-          restore-keys: |
-            avd-${{ matrix.api-level }}-${{ matrix.target }}-
-            avd-${{ matrix.api-level }}-
+          key: avd-v2-${{ matrix.api-level }}-${{ matrix.target }}-${{ matrix.arch }}
 
       - name: Enable KVM
         run: |
@@ -80,6 +82,16 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 2048 -no-snapshot-load
           disable-animations: true
           script: echo "Generated AVD snapshot for caching"
+
+      # Keep this before any step that installs or runs anything on the emulator.
+      - name: Save AVD cache
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: ${{ steps.avd-cache.outputs.cache-primary-key }}
 
       - name: Run Android integration tests (Shard ${{ matrix.shard }})
         env:
