@@ -1,0 +1,38 @@
+# This is a Gradle generated file for dependency locking.
+# Manual edits can break the build and are not advised.
+# This file is expected to be part of source control.
+androidx.annotation:annotation-jvm:1.8.1=releaseRuntimeClasspath
+androidx.annotation:annotation:1.8.1=releaseRuntimeClasspath
+androidx.arch.core:core-common:2.2.0=releaseRuntimeClasspath
+androidx.arch.core:core-runtime:2.2.0=releaseRuntimeClasspath
+androidx.concurrent:concurrent-futures:1.1.0=releaseRuntimeClasspath
+androidx.core:core-viewtree:1.0.0=releaseRuntimeClasspath
+androidx.lifecycle:lifecycle-common-jvm:2.9.1=releaseRuntimeClasspath
+androidx.lifecycle:lifecycle-common:2.9.1=releaseRuntimeClasspath
+androidx.lifecycle:lifecycle-process:2.9.1=releaseRuntimeClasspath
+androidx.lifecycle:lifecycle-runtime-android:2.9.1=releaseRuntimeClasspath
+androidx.lifecycle:lifecycle-runtime:2.9.1=releaseRuntimeClasspath
+androidx.profileinstaller:profileinstaller:1.4.0=releaseRuntimeClasspath
+androidx.sqlite:sqlite-android:2.5.1=releaseRuntimeClasspath
+androidx.sqlite:sqlite-framework-android:2.5.1=releaseRuntimeClasspath
+androidx.sqlite:sqlite-framework:2.5.1=releaseRuntimeClasspath
+androidx.sqlite:sqlite:2.5.1=releaseRuntimeClasspath
+androidx.startup:startup-runtime:1.1.1=releaseRuntimeClasspath
+androidx.tracing:tracing:1.0.0=releaseRuntimeClasspath
+com.squareup.moshi:moshi-adapters:1.15.2=releaseRuntimeClasspath
+com.squareup.moshi:moshi-kotlin:1.15.2=releaseRuntimeClasspath
+com.squareup.moshi:moshi:1.15.2=releaseRuntimeClasspath
+com.squareup.okhttp3:okhttp:4.12.0=releaseRuntimeClasspath
+com.squareup.okio:okio-jvm:3.7.0=releaseRuntimeClasspath
+com.squareup.okio:okio:3.7.0=releaseRuntimeClasspath
+org.jetbrains.kotlin:kotlin-reflect:1.8.21=releaseRuntimeClasspath
+org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.21=releaseRuntimeClasspath
+org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.21=releaseRuntimeClasspath
+org.jetbrains.kotlin:kotlin-stdlib:2.1.10=releaseRuntimeClasspath
+org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3=releaseRuntimeClasspath
+org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.7.3=releaseRuntimeClasspath
+org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.7.3=releaseRuntimeClasspath
+org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3=releaseRuntimeClasspath
+org.jetbrains:annotations:23.0.0=releaseRuntimeClasspath
+org.jspecify:jspecify:1.0.0=releaseRuntimeClasspath
+empty=
