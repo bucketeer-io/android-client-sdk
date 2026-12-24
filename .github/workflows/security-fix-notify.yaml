@@ -1,0 +1,23 @@
+name: security-fix notify
+
+# Slack message, with @here, when a pull request the security-fix workflow
+# opened is closed without merging. See bucketeer-io/bucketeer's
+# security-notify action.
+on:
+  pull_request:
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  notify:
+    # The action checks the author again; this only keeps the job off other
+    # pull requests.
+    if: ${{ github.event.pull_request.user.login == 'bucketeer-release-bot[bot]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: bucketeer-io/bucketeer/.github/actions/security-notify@8c50edd4a59a36a690aab177bd600b68e9e0dec6
+        with:
+          slack-webhook-url: ${{ secrets.SLACK_WEBHOOK_URL_DEV_OPS_CI }}
