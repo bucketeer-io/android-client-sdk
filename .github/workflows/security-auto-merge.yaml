@@ -1,0 +1,23 @@
+name: security-auto-merge
+
+# Pull requests opened by the security-fix workflow, patch or minor, and the
+# SHA bumps opened by bucketeer's security-bump workflow. See
+# bucketeer-io/bucketeer's security-auto-merge action.
+on: pull_request
+
+permissions: {}
+
+jobs:
+  # The action waits for every other check except the job with this name.
+  security-fix:
+    runs-on: ubuntu-latest
+    if: "${{ github.actor == 'bucketeer-release-bot[bot]' && (startsWith(github.event.pull_request.body, 'Security-Fix:') || startsWith(github.event.pull_request.body, 'Security-Bump:')) }}"
+    permissions:
+      checks: read
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: bucketeer-io/bucketeer/.github/actions/security-auto-merge@8c50edd4a59a36a690aab177bd600b68e9e0dec6
+        with:
+          app-client-id: ${{ secrets.RELEASE_BOT_APP_ID }}
+          app-private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
