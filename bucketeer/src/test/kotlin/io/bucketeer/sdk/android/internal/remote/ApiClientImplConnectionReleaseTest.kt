@@ -17,6 +17,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.concurrent.TimeUnit
 
 /**
  * Each request must release its connection when it ends. If it doesn't, OkHttp logs
@@ -122,7 +123,7 @@ internal class ApiClientImplConnectionReleaseTest {
   // sequenceNumber is the position of the request on its connection. 0 for the second request
   // means it needed a new connection, because the first one was not released.
   private fun assertSecondRequestReusedConnection() {
-    assertThat(server.takeRequest().sequenceNumber).isEqualTo(0)
-    assertThat(server.takeRequest().sequenceNumber).isEqualTo(1)
+    assertThat(server.takeRequest(2, TimeUnit.SECONDS)!!.sequenceNumber).isEqualTo(0)
+    assertThat(server.takeRequest(2, TimeUnit.SECONDS)!!.sequenceNumber).isEqualTo(1)
   }
 }
