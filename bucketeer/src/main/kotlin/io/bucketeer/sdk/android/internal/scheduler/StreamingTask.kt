@@ -228,6 +228,10 @@ internal class StreamingTask(
     }
     // Valid evaluations arrived, so the stream works. Nothing else clears the give-up window: other
     // bytes, such as a server error event, only keep the connection alive.
+    //
+    // The value of createdAt is not checked here. If it were "", this would still mark the stream
+    // as working, and applyStreamedEvaluations() would then drop the data. That can't happen: the
+    // backend always sends a number (created_at is an int64 in its evaluation.proto).
     connection?.markWorking()
     try {
       interactor.applyStreamedEvaluations(response) { isActive() }
