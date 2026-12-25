@@ -170,18 +170,18 @@ class StreamConnectionTimingTest {
   }
 
   @Test
-  fun `data between drops restarts the unhealthy window`() {
+  fun `markWorking between drops restarts the give-up window`() {
     val h = StreamConnectionHarness()
     h.connection.start()
     h.error(null) // unhealthy from 0
 
-    // Retries at 1000 to 61000 fail. The one at 91000 opens and delivers data at 100_000.
+    // Retries at 1000 to 61000 fail. The one at 91000 opens and works at 100_000.
     h.failNewSourcesUntil(90_999)
     h.scheduler.advanceBy(1) // 91_000: new source
     assertThat(h.sources).hasSize(8)
     h.open()
     h.scheduler.advanceBy(9_000)
-    h.event("put", "p1") // healthy again at 100_000
+    h.connection.markWorking() // valid evaluations at 100_000
     h.error(null) // unhealthy from 100_000; next retry at 130_000
 
     h.failNewSourcesUntil(130_000)
@@ -248,7 +248,7 @@ class StreamConnectionTimingTest {
 
     h.connection.reconnect()
     h.open()
-    h.event("put", "p1") // healthy at 100_000
+    h.connection.markWorking() // valid evaluations at 100_000
     repeat(10) {
       h.scheduler.advanceBy(25_000)
       h.bytes()

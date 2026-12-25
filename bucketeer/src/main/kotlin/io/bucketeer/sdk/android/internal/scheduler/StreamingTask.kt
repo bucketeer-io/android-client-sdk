@@ -220,9 +220,15 @@ internal class StreamingTask(
     if (!isActive()) return
     val response = parseStreamedEvaluations(moshi, data)
     if (response == null) {
+      // Invalid evaluations, for example {"foo":1}. Must return before markWorking(): otherwise a
+      // stream that only sends invalid evaluations would never give up, and polling would never
+      // start. No test for that, because the backend always sends every field.
       logd { "[StreamingTask] dropped a payload that is not valid evaluations" }
       return
     }
+    // Valid evaluations arrived, so the stream works. Nothing else clears the give-up window: other
+    // bytes, such as a server error event, only keep the connection alive.
+    connection?.markWorking()
     try {
       interactor.applyStreamedEvaluations(response) { isActive() }
     } catch (e: Exception) {
