@@ -38,8 +38,8 @@ jobs:
           VERSION: ${{ inputs.bucketeer_version || github.ref_name }}
         run: |
           version=${VERSION#v}
-          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
-            echo "::error::the version must look like 2.4.0 or v2.4.0"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "::error::the version must look like 2.4.0, v2.4.0 or 2.4.0-beta.1"
             exit 1
           fi
           echo "ORG_GRADLE_PROJECT_VERSION_NAME=${version}" >> "$GITHUB_ENV"
@@ -83,7 +83,9 @@ jobs:
           PASSWORD: ${{ secrets.SONATYPE_ACCESS_TOKEN_PASSWORD }}
         run: |
           token=$(printf '%s:%s' "$USERNAME" "$PASSWORD" | base64 | tr -d '\n')
-          status=$(curl -sS --max-time 60 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
+          echo "::add-mask::$token"
+          # The header comes from stdin, so the token is not in the process list.
+          status=$(printf 'Authorization: Bearer %s' "$token" | curl -sS --max-time 60 -o /dev/null -w '%{http_code}' -H @- \
             --get https://central.sonatype.com/api/v1/publisher/published \
             --data-urlencode "namespace=io.bucketeer" \
             --data-urlencode "name=android-client-sdk" \
