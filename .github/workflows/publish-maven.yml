@@ -54,18 +54,27 @@ jobs:
           ORG_GRADLE_PROJECT_RELEASE_SIGNING_ENABLED: true
         run: ./gradlew :bucketeer:publishToMavenLocal "-Dmaven.repo.local=$RUNNER_TEMP/m2"
 
-      - name: "Dry run: compare the signing key with the last release"
+      - name: "Dry run: verify the signatures"
         if: ${{ inputs.dry_run }}
+        env:
+          # The public key that signed the releases up to 2.4.0.
+          RELEASE_KEY: 966CE1D584FBB5133D31C6B089749EB0D945D7B2
         run: |
-          repo=https://repo1.maven.org/maven2/io/bucketeer/android-client-sdk
-          last=$(curl -fsS "$repo/maven-metadata.xml" | sed -n 's:.*<release>\(.*\)</release>.*:\1:p')
-          curl -fsS -o "$RUNNER_TEMP/last.asc" "$repo/$last/android-client-sdk-$last.pom.asc"
-          new=$(find "$RUNNER_TEMP/m2/io/bucketeer/android-client-sdk" -name '*.pom.asc')
-          key_id() { gpg --list-packets "$1" | sed -n 's/.*keyid \([0-9A-F]*\).*/\1/p' | head -1; }
-          new_key=$(key_id "$new")
-          last_key=$(key_id "$RUNNER_TEMP/last.asc")
-          echo "this run: $new_key, $last: $last_key"
-          [ -n "$new_key" ] && [ "$new_key" = "$last_key" ]
+          export GNUPGHOME=$(mktemp -d)
+          curl -fsS --max-time 60 --retry 3 -o "$GNUPGHOME/release.asc" \
+            "https://keyserver.ubuntu.com/pks/lookup?op=get&options=mr&search=0x$RELEASE_KEY"
+          gpg --batch --quiet --import "$GNUPGHOME/release.asc"
+          count=0
+          while read -r signature; do
+            if ! gpg --batch --status-fd 1 --verify "$signature" "${signature%.asc}" 2>/dev/null \
+              | grep -q "^\[GNUPG:\] VALIDSIG .*$RELEASE_KEY\$"; then
+              echo "::error::$(basename "$signature") is not a valid signature of the release key"
+              exit 1
+            fi
+            count=$((count + 1))
+          done < <(find "$RUNNER_TEMP/m2/io/bucketeer/android-client-sdk" -name '*.asc')
+          echo "$count valid signatures"
+          [ "$count" -gt 0 ]
 
       - name: "Dry run: check the Maven Central login"
         if: ${{ inputs.dry_run }}
@@ -74,8 +83,11 @@ jobs:
           PASSWORD: ${{ secrets.SONATYPE_ACCESS_TOKEN_PASSWORD }}
         run: |
           token=$(printf '%s:%s' "$USERNAME" "$PASSWORD" | base64 | tr -d '\n')
-          status=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
-            "https://central.sonatype.com/api/v1/publisher/published?namespace=io.bucketeer&name=android-client-sdk&version=$ORG_GRADLE_PROJECT_VERSION_NAME")
+          status=$(curl -sS --max-time 60 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
+            --get https://central.sonatype.com/api/v1/publisher/published \
+            --data-urlencode "namespace=io.bucketeer" \
+            --data-urlencode "name=android-client-sdk" \
+            --data-urlencode "version=$ORG_GRADLE_PROJECT_VERSION_NAME")
           echo "Maven Central answered $status"
           [ "$status" = 200 ]
 
