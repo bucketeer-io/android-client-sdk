@@ -7,12 +7,15 @@ on:
         description: "Bucketeer version"
         required: true
       dry_run:
-        description: "Sign the SDK and check the Maven Central login, without publishing"
+        description: "Sign the SDK and check the Maven Central login, without publishing. Untick to publish"
         type: boolean
-        default: false
+        default: true # a release on Maven Central cannot be undone
   push:
     tags:
       - "v*"
+
+permissions:
+  contents: read
 
 jobs:
   artifacts:
