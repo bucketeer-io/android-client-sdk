@@ -69,8 +69,10 @@ jobs:
           gpg --batch --quiet --import "$GNUPGHOME/release.asc"
           count=0
           while read -r signature; do
-            if ! gpg --batch --status-fd 1 --verify "$signature" "${signature%.asc}" 2>/dev/null \
-              | grep -q "^\[GNUPG:\] VALIDSIG .*$RELEASE_KEY\$"; then
+            # GOODSIG is missing when the key is expired or revoked.
+            if ! status=$(gpg --batch --status-fd 1 --verify "$signature" "${signature%.asc}" 2>/dev/null) \
+              || ! grep -q "^\[GNUPG:\] GOODSIG " <<< "$status" \
+              || ! grep -q "^\[GNUPG:\] VALIDSIG .*$RELEASE_KEY\$" <<< "$status"; then
               echo "::error::$(basename "$signature") is not a valid signature of the release key"
               exit 1
             fi
