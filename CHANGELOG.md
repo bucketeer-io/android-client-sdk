@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.1](https://github.com/bucketeer-io/android-client-sdk/compare/v2.4.0...v2.4.1) (2026-12-26)
+
+
+### Build System
+
+* lock the release runtime dependencies ([#280](https://github.com/bucketeer-io/android-client-sdk/issues/280)) ([382d52f](https://github.com/bucketeer-io/android-client-sdk/commit/382d52f1750ddcb78aaaaed3d12f4362cd538061))
+
 ## [2.4.0](https://github.com/bucketeer-io/android-client-sdk/compare/v2.3.1...v2.4.0) (2026-12-07)
 
 
