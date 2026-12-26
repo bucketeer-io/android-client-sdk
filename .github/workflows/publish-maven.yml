@@ -6,9 +6,16 @@ on:
       bucketeer_version:
         description: "Bucketeer version"
         required: true
+      dry_run:
+        description: "Sign the SDK and check the Maven Central login, without publishing. Untick to publish"
+        type: boolean
+        default: true # a release on Maven Central cannot be undone
   push:
     tags:
       - "v*"
+
+permissions:
+  contents: read
 
 jobs:
   artifacts:
@@ -29,18 +36,70 @@ jobs:
 
         # remove 'v' prefix from tag or workflow input
       - name: Determine version
+        env:
+          # Passed as a variable, so the shell never runs the text of the input.
+          VERSION: ${{ inputs.bucketeer_version || github.ref_name }}
         run: |
-          if [ ! -z ${{ github.event.inputs.bucketeer_version }} ]; then
-            temp_version="${{ github.event.inputs.bucketeer_version }}"
-            result=${temp_version#"v"}
-            echo "ORG_GRADLE_PROJECT_VERSION_NAME=${result}" >> $GITHUB_ENV
-          else
-            temp_version="${{ github.event.ref }}"
-            result=${temp_version#"refs/tags/v"}
-            echo "ORG_GRADLE_PROJECT_VERSION_NAME=${result}" >> $GITHUB_ENV
+          version=${VERSION#v}
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "::error::the version must look like 2.4.0, v2.4.0 or 2.4.0-beta.1"
+            exit 1
           fi
+          echo "ORG_GRADLE_PROJECT_VERSION_NAME=${version}" >> "$GITHUB_ENV"
+
+      # This step does not get the Maven Central login, so it cannot upload.
+      - name: "Dry run: sign the SDK"
+        if: ${{ inputs.dry_run }}
+        env:
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyId: ${{ secrets.SIGNING_KEY_ID }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          ORG_GRADLE_PROJECT_RELEASE_SIGNING_ENABLED: true
+        run: ./gradlew :bucketeer:publishToMavenLocal "-Dmaven.repo.local=$RUNNER_TEMP/m2"
+
+      - name: "Dry run: verify the signatures"
+        if: ${{ inputs.dry_run }}
+        env:
+          # The public key that signed the releases up to 2.4.0.
+          RELEASE_KEY: 966CE1D584FBB5133D31C6B089749EB0D945D7B2
+        run: |
+          export GNUPGHOME=$(mktemp -d)
+          curl -fsS --max-time 60 --retry 3 -o "$GNUPGHOME/release.asc" \
+            "https://keyserver.ubuntu.com/pks/lookup?op=get&options=mr&search=0x$RELEASE_KEY"
+          gpg --batch --quiet --import "$GNUPGHOME/release.asc"
+          count=0
+          while read -r signature; do
+            # GOODSIG is missing when the key is expired or revoked.
+            if ! status=$(gpg --batch --status-fd 1 --verify "$signature" "${signature%.asc}" 2>/dev/null) \
+              || ! grep -q "^\[GNUPG:\] GOODSIG " <<< "$status" \
+              || ! grep -q "^\[GNUPG:\] VALIDSIG .*$RELEASE_KEY\$" <<< "$status"; then
+              echo "::error::$(basename "$signature") is not a valid signature of the release key"
+              exit 1
+            fi
+            count=$((count + 1))
+          done < <(find "$RUNNER_TEMP/m2/io/bucketeer/android-client-sdk" -name '*.asc')
+          echo "$count valid signatures"
+          [ "$count" -gt 0 ]
+
+      - name: "Dry run: check the Maven Central login"
+        if: ${{ inputs.dry_run }}
+        env:
+          USERNAME: ${{ secrets.SONATYPE_ACCESS_TOKEN_USERNAME }}
+          PASSWORD: ${{ secrets.SONATYPE_ACCESS_TOKEN_PASSWORD }}
+        run: |
+          token=$(printf '%s:%s' "$USERNAME" "$PASSWORD" | base64 | tr -d '\n')
+          echo "::add-mask::$token"
+          # The header comes from stdin, so the token is not in the process list.
+          status=$(printf 'Authorization: Bearer %s' "$token" | curl -sS --max-time 60 -o /dev/null -w '%{http_code}' -H @- \
+            --get https://central.sonatype.com/api/v1/publisher/published \
+            --data-urlencode "namespace=io.bucketeer" \
+            --data-urlencode "name=android-client-sdk" \
+            --data-urlencode "version=$ORG_GRADLE_PROJECT_VERSION_NAME")
+          echo "Maven Central answered $status"
+          [ "$status" = 200 ]
 
       - name: Publish android-client-sdk
+        if: ${{ !inputs.dry_run }}
         env:
           ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.SONATYPE_ACCESS_TOKEN_USERNAME }}
           ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.SONATYPE_ACCESS_TOKEN_PASSWORD }}
