@@ -1,14 +1,15 @@
 package io.bucketeer.sdk.android.internal.evaluation
 
-import io.bucketeer.sdk.android.BKTEvaluationSyncStatus
 import io.bucketeer.sdk.android.BKTException
 
-/** What EvaluationInteractor needs: report the result of an update it already handles. */
+/**
+ * Reports the result of a sync flow to the sync status. The caller decides when a failure counts:
+ * polling reports one only when no retry is left. Init and a manual fetchEvaluations() report only
+ * successes, because their failure is one try and polling goes on.
+ */
 internal interface EvaluationSyncReporter {
-  fun reportSuccess(source: BKTEvaluationSyncStatus.Source)
+  /** Call after the values are saved. */
+  fun reportSuccess()
 
-  fun reportFailure(
-    source: BKTEvaluationSyncStatus.Source,
-    error: BKTException,
-  )
+  fun reportFailure(error: BKTException)
 }

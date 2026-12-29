@@ -178,7 +178,6 @@ class EvaluationInteractorStaleFetchTest {
       idGenerator = IdGeneratorImpl(),
       featureTag = "feature_tag_value",
       mainHandler = Handler(Looper.getMainLooper()),
-      syncReporter = RecordingSyncReporter(),
     ).also { it.addUpdateListener { updateCount++ } }
 
   private fun response(

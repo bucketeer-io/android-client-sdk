@@ -20,26 +20,16 @@ internal interface EvaluationSyncStatusTracker {
 
   fun clearListeners()
 
-  /**
-   * Does nothing unless the state is still INITIALIZING. [error] is for an initialize that ended
-   * with a throw: it becomes lastError, so a failed init does not end with no error.
-   */
-  fun finishInitializing(
-    succeeded: Boolean,
-    error: BKTException? = null,
-  )
-
   fun markDestroyed()
 }
 
 /**
  * Holds the one sync status of the client and calls its listeners on the main thread.
  *
- * - INITIALIZING lasts until initialize finishes. Errors during init update lastError only. A
- *   success sets SYNCED at once.
- * - After init, a success sets SYNCED and a failure sets FAILING.
- * - Listeners are called on every state change and on every failure. A change to lastSyncedAt
- *   alone calls no listener.
+ * - INITIALIZING lasts until the first report. A success sets SYNCED at once, and a failure sets
+ *   FAILING at once.
+ * - Listeners are called on every state change and on every reported failure. A change to
+ *   lastSyncedAt alone calls no listener.
  * - After DESTROYED, every report is ignored.
  *
  * Threads: results are reported on the SDK executor, destroy runs on the app's thread, and the
@@ -87,19 +77,6 @@ internal class EvaluationSyncStatusTrackerImpl(
     synchronized(lock) { listeners.clear() }
   }
 
-  override fun finishInitializing(
-    succeeded: Boolean,
-    error: BKTException?,
-  ) {
-    synchronized(lock) {
-      if (succeeded || status.state != State.INITIALIZING) return
-      setState(State.FAILING)
-      // Set together with the state, so listeners get one call with both.
-      if (error != null) setLastError(BKTEvaluationSyncStatus.Source.POLLING, error)
-      postNotification()
-    }
-  }
-
   override fun markDestroyed() {
     synchronized(lock) {
       if (isDestroyed()) return
@@ -109,7 +86,7 @@ internal class EvaluationSyncStatusTrackerImpl(
     }
   }
 
-  override fun reportSuccess(source: BKTEvaluationSyncStatus.Source) {
+  override fun reportSuccess() {
     synchronized(lock) {
       if (isDestroyed()) return
       // Already SYNCED: only lastSyncedAt moves, with no listener call.
@@ -120,16 +97,12 @@ internal class EvaluationSyncStatusTrackerImpl(
     }
   }
 
-  override fun reportFailure(
-    source: BKTEvaluationSyncStatus.Source,
-    error: BKTException,
-  ) {
+  override fun reportFailure(error: BKTException) {
     synchronized(lock) {
       if (isDestroyed()) return
-      // INITIALIZING keeps its state: finishInitializing() decides it. FAILING stays FAILING, but
-      // listeners still get the new error.
-      if (status.state == State.SYNCED) setState(State.FAILING)
-      setLastError(source, error)
+      // FAILING stays FAILING, but listeners still get the new error.
+      if (status.state != State.FAILING) setState(State.FAILING)
+      setLastError(error)
       postNotification()
     }
   }
@@ -138,17 +111,13 @@ internal class EvaluationSyncStatusTrackerImpl(
   private fun isDestroyed(): Boolean = status.state == State.DESTROYED
 
   // Call with lock held.
-  private fun setLastError(
-    source: BKTEvaluationSyncStatus.Source,
-    error: BKTException,
-  ) {
+  private fun setLastError(error: BKTException) {
     status =
       status.copy(
         lastError =
           BKTEvaluationSyncError(
             cause = error,
             occurredAt = clock.currentTimeMillis(),
-            source = source,
           ),
       )
   }

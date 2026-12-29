@@ -4,7 +4,6 @@ import com.google.common.truth.Truth.assertThat
 import io.bucketeer.sdk.android.BKTClient
 import io.bucketeer.sdk.android.BKTEvaluationSyncError
 import io.bucketeer.sdk.android.BKTEvaluationSyncStatus
-import io.bucketeer.sdk.android.BKTEvaluationSyncStatus.Source.POLLING
 import io.bucketeer.sdk.android.BKTEvaluationSyncStatus.State.DESTROYED
 import io.bucketeer.sdk.android.BKTEvaluationSyncStatus.State.FAILING
 import io.bucketeer.sdk.android.BKTEvaluationSyncStatus.State.INITIALIZING
@@ -63,7 +62,7 @@ class EvaluationSyncStatusTrackerTest {
     val listener = RecordingListener().also { tracker.addListener(it) }
 
     clock.now = 2_000L
-    tracker.reportFailure(POLLING, error503)
+    tracker.reportFailure(error503)
     mainQueue.drain()
 
     val expected =
@@ -71,18 +70,18 @@ class EvaluationSyncStatusTrackerTest {
         state = FAILING,
         changedAt = 2_000L,
         lastSyncedAt = null,
-        lastError = BKTEvaluationSyncError(error503, occurredAt = 2_000L, source = POLLING),
+        lastError = BKTEvaluationSyncError(error503, occurredAt = 2_000L),
       )
     assertThat(tracker.getStatus()).isEqualTo(expected)
     assertThat(listener.calls).containsExactly(expected)
   }
 
   @Test
-  fun `a success during init sets SYNCED at once and sets lastSyncedAt`() {
+  fun `a success while INITIALIZING sets SYNCED at once and sets lastSyncedAt`() {
     val listener = RecordingListener().also { tracker.addListener(it) }
 
     clock.now = 2_000L
-    tracker.reportSuccess(POLLING)
+    tracker.reportSuccess()
     mainQueue.drain()
 
     val expected =
@@ -92,83 +91,14 @@ class EvaluationSyncStatusTrackerTest {
   }
 
   @Test
-  fun `a failed init sets FAILING while the state is INITIALIZING`() {
-    tracker.reportFailure(POLLING, error503)
-    val listener = RecordingListener().also { tracker.addListener(it) }
-
-    clock.now = 3_000L
-    tracker.finishInitializing(succeeded = false)
-    mainQueue.drain()
-
-    val status = tracker.getStatus()
-    assertThat(status.state).isEqualTo(FAILING)
-    assertThat(status.changedAt).isEqualTo(3_000L)
-    assertThat(status.lastError?.cause).isSameInstanceAs(error503)
-    assertThat(listener.calls).containsExactly(status)
-  }
-
-  @Test
-  fun `an init that ended with a throw sets FAILING and lastError together, in one listener call`() {
-    tracker.reportFailure(POLLING, error503)
-    val listener = RecordingListener().also { tracker.addListener(it) }
-    val thrown = BKTException.IllegalStateException("failed when initializing: boom")
-
-    clock.now = 3_000L
-    tracker.finishInitializing(succeeded = false, error = thrown)
-    mainQueue.drain()
-
-    val expected =
-      BKTEvaluationSyncStatus(
-        state = FAILING,
-        changedAt = 3_000L,
-        lastSyncedAt = null,
-        lastError = BKTEvaluationSyncError(thrown, occurredAt = 3_000L, source = POLLING),
-      )
-    assertThat(tracker.getStatus()).isEqualTo(expected)
-    assertThat(listener.calls).containsExactly(expected)
-  }
-
-  @Test
-  fun `a failed init changes nothing when a success already set SYNCED`() {
-    tracker.reportSuccess(POLLING)
-    mainQueue.drain()
-    val before = tracker.getStatus()
-    val listener = RecordingListener().also { tracker.addListener(it) }
-
-    clock.now = 3_000L
-    // With an error too: the error is ignored like the rest.
-    tracker.finishInitializing(succeeded = false, error = error500)
-    mainQueue.drain()
-
-    assertThat(tracker.getStatus()).isEqualTo(before)
-    assertThat(listener.calls).isEmpty()
-  }
-
-  @Test
-  fun `a successful init changes nothing when a success already set SYNCED`() {
-    tracker.reportSuccess(POLLING)
-    mainQueue.drain()
-    val before = tracker.getStatus()
-    val listener = RecordingListener().also { tracker.addListener(it) }
-
-    clock.now = 3_000L
-    tracker.finishInitializing(succeeded = true)
-    mainQueue.drain()
-
-    assertThat(tracker.getStatus()).isEqualTo(before)
-    assertThat(listener.calls).isEmpty()
-  }
-
-  @Test
   fun `SYNCED to FAILING sets the state, changedAt and lastError, and calls the listener`() {
     clock.now = 2_000L
-    tracker.reportSuccess(POLLING)
-    tracker.finishInitializing(succeeded = true)
+    tracker.reportSuccess()
     mainQueue.drain()
     val listener = RecordingListener().also { tracker.addListener(it) }
 
     clock.now = 5_000L
-    tracker.reportFailure(POLLING, error500)
+    tracker.reportFailure(error500)
     mainQueue.drain()
 
     val expected =
@@ -176,7 +106,7 @@ class EvaluationSyncStatusTrackerTest {
         state = FAILING,
         changedAt = 5_000L,
         lastSyncedAt = 2_000L,
-        lastError = BKTEvaluationSyncError(error500, occurredAt = 5_000L, source = POLLING),
+        lastError = BKTEvaluationSyncError(error500, occurredAt = 5_000L),
       )
     assertThat(tracker.getStatus()).isEqualTo(expected)
     assertThat(listener.calls).containsExactly(expected)
@@ -188,13 +118,13 @@ class EvaluationSyncStatusTrackerTest {
     val listener = RecordingListener().also { tracker.addListener(it) }
 
     clock.now = 6_000L
-    tracker.reportFailure(POLLING, error503)
+    tracker.reportFailure(error503)
     mainQueue.drain()
 
     val status = tracker.getStatus()
     assertThat(status.state).isEqualTo(FAILING)
     assertThat(status.changedAt).isEqualTo(5_000L)
-    assertThat(status.lastError).isEqualTo(BKTEvaluationSyncError(error503, occurredAt = 6_000L, source = POLLING))
+    assertThat(status.lastError).isEqualTo(BKTEvaluationSyncError(error503, occurredAt = 6_000L))
     assertThat(listener.calls).containsExactly(status)
   }
 
@@ -204,7 +134,7 @@ class EvaluationSyncStatusTrackerTest {
     val listener = RecordingListener().also { tracker.addListener(it) }
 
     clock.now = 7_000L
-    tracker.reportSuccess(POLLING)
+    tracker.reportSuccess()
     mainQueue.drain()
 
     val expected =
@@ -212,7 +142,7 @@ class EvaluationSyncStatusTrackerTest {
         state = SYNCED,
         changedAt = 7_000L,
         lastSyncedAt = 7_000L,
-        lastError = BKTEvaluationSyncError(error500, occurredAt = 5_000L, source = POLLING),
+        lastError = BKTEvaluationSyncError(error500, occurredAt = 5_000L),
       )
     assertThat(tracker.getStatus()).isEqualTo(expected)
     assertThat(listener.calls).containsExactly(expected)
@@ -221,12 +151,12 @@ class EvaluationSyncStatusTrackerTest {
   @Test
   fun `SYNCED to SYNCED updates lastSyncedAt only and does not call the listener`() {
     clock.now = 2_000L
-    tracker.reportSuccess(POLLING)
+    tracker.reportSuccess()
     mainQueue.drain()
     val listener = RecordingListener().also { tracker.addListener(it) }
 
     clock.now = 8_000L
-    tracker.reportSuccess(POLLING)
+    tracker.reportSuccess()
     mainQueue.drain()
 
     assertThat(tracker.getStatus()).isEqualTo(
@@ -237,7 +167,7 @@ class EvaluationSyncStatusTrackerTest {
 
   @Test
   fun `destroy sets DESTROYED, calls the listener once, removes listeners, and later reports do nothing`() {
-    tracker.reportSuccess(POLLING)
+    tracker.reportSuccess()
     mainQueue.drain()
     val listener = RecordingListener().also { tracker.addListener(it) }
 
@@ -253,9 +183,8 @@ class EvaluationSyncStatusTrackerTest {
     assertThat(tracker.listeners).isEmpty()
 
     clock.now = 10_000L
-    tracker.reportFailure(POLLING, error500)
-    tracker.reportSuccess(POLLING)
-    tracker.finishInitializing(succeeded = false)
+    tracker.reportFailure(error500)
+    tracker.reportSuccess()
     tracker.markDestroyed()
     mainQueue.drain()
 
@@ -271,7 +200,7 @@ class EvaluationSyncStatusTrackerTest {
     tracker.addListener(kept)
 
     tracker.removeListener(key)
-    tracker.reportSuccess(POLLING)
+    tracker.reportSuccess()
     mainQueue.drain()
 
     assertThat(removed.calls).isEmpty()
@@ -284,7 +213,7 @@ class EvaluationSyncStatusTrackerTest {
     val second = RecordingListener().also { tracker.addListener(it) }
 
     tracker.clearListeners()
-    tracker.reportSuccess(POLLING)
+    tracker.reportSuccess()
     mainQueue.drain()
 
     assertThat(first.calls).isEmpty()
@@ -293,8 +222,7 @@ class EvaluationSyncStatusTrackerTest {
 
   @Test
   fun `when a listener destroys the client, the other listeners get DESTROYED once and nothing after it`() {
-    tracker.reportSuccess(POLLING)
-    tracker.finishInitializing(succeeded = true)
+    tracker.reportSuccess()
     mainQueue.drain()
     val destroyer =
       RecordingListener { status ->
@@ -304,7 +232,7 @@ class EvaluationSyncStatusTrackerTest {
     tracker.addListener(destroyer)
     tracker.addListener(other)
 
-    tracker.reportFailure(POLLING, error500)
+    tracker.reportFailure(error500)
     mainQueue.drain()
 
     assertThat(destroyer.calls.map { it.state }).containsExactly(FAILING, DESTROYED).inOrder()
@@ -319,7 +247,7 @@ class EvaluationSyncStatusTrackerTest {
     tracker.addListener(remover)
     otherKey = tracker.addListener(other)
 
-    tracker.reportSuccess(POLLING)
+    tracker.reportSuccess()
     mainQueue.drain()
 
     assertThat(remover.calls).hasSize(1)
@@ -331,7 +259,7 @@ class EvaluationSyncStatusTrackerTest {
     tracker.addListener { throw IllegalStateException("app bug") }
     val other = RecordingListener().also { tracker.addListener(it) }
 
-    tracker.reportFailure(POLLING, error500)
+    tracker.reportFailure(error500)
     mainQueue.drain()
 
     assertThat(other.calls).hasSize(1)
@@ -343,7 +271,7 @@ class EvaluationSyncStatusTrackerTest {
     tracker.addListener { throw NotImplementedError("app not done") }
     val other = RecordingListener().also { tracker.addListener(it) }
 
-    tracker.reportFailure(POLLING, error500)
+    tracker.reportFailure(error500)
     mainQueue.drain()
 
     assertThat(other.calls).hasSize(1)
@@ -367,12 +295,11 @@ class EvaluationSyncStatusTrackerTest {
     val listener = RecordingListener().also { tracker.addListener(it) }
 
     clock.now = 2_000L
-    tracker.reportSuccess(POLLING)
-    tracker.finishInitializing(succeeded = true)
+    tracker.reportSuccess()
     clock.now = 3_000L
-    tracker.reportFailure(POLLING, error500)
+    tracker.reportFailure(error500)
     clock.now = 4_000L
-    tracker.reportSuccess(POLLING)
+    tracker.reportSuccess()
 
     assertThat(listener.calls).isEmpty()
     assertThat(mainQueue.size).isEqualTo(3)
@@ -388,7 +315,7 @@ class EvaluationSyncStatusTrackerTest {
   fun `a change queued before destroy calls no listener, and DESTROYED is the only call`() {
     val listener = RecordingListener().also { tracker.addListener(it) }
 
-    tracker.reportFailure(POLLING, error500)
+    tracker.reportFailure(error500)
     tracker.markDestroyed()
     mainQueue.drain()
 
@@ -399,7 +326,7 @@ class EvaluationSyncStatusTrackerTest {
   fun `a listener added after a change is not called with that change`() {
     val early = RecordingListener().also { tracker.addListener(it) }
 
-    tracker.reportSuccess(POLLING)
+    tracker.reportSuccess()
     val late = RecordingListener().also { tracker.addListener(it) }
     mainQueue.drain()
 
@@ -412,10 +339,9 @@ class EvaluationSyncStatusTrackerTest {
     error: BKTException,
   ) {
     clock.now = at - 1_000L
-    tracker.reportSuccess(POLLING)
-    tracker.finishInitializing(succeeded = true)
+    tracker.reportSuccess()
     clock.now = at
-    tracker.reportFailure(POLLING, error)
+    tracker.reportFailure(error)
     mainQueue.drain()
     check(tracker.getStatus().state == FAILING)
   }

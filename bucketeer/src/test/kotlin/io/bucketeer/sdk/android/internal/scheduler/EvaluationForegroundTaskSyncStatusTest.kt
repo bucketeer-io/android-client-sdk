@@ -16,7 +16,6 @@ import io.bucketeer.sdk.android.internal.di.ComponentImpl
 import io.bucketeer.sdk.android.internal.di.DataModule
 import io.bucketeer.sdk.android.internal.di.InteractorModule
 import io.bucketeer.sdk.android.internal.evaluation.EvaluationInteractor
-import io.bucketeer.sdk.android.internal.evaluation.EvaluationSyncReporter
 import io.bucketeer.sdk.android.internal.evaluation.storage.EvaluationStorage
 import io.bucketeer.sdk.android.internal.evaluation.storage.EvaluationWriteResult
 import io.bucketeer.sdk.android.internal.model.Evaluation
@@ -203,7 +202,6 @@ class EvaluationForegroundTaskSyncStatusTest {
         idGenerator = dataModule.idGenerator,
         featureTag = config.featureTag,
         mainHandler = Handler(Looper.getMainLooper()),
-        syncReporter = evaluationSyncStatusTracker as EvaluationSyncReporter,
       )
     return object : Component by this {
       override val evaluationInteractor = interactor

@@ -9,8 +9,8 @@ package io.bucketeer.sdk.android
  * @property changedAt when [state] last changed.
  * @property lastSyncedAt the last time the SDK confirmed its flag values are current. null if it
  * never worked yet.
- * @property lastError the last error from updating flag values. Kept after recovery. null if no
- * update failed yet.
+ * @property lastError the last error that set or kept [State.FAILING]. Kept after recovery. null if
+ * there was none yet.
  */
 data class BKTEvaluationSyncStatus(
   val state: State,
@@ -19,29 +19,28 @@ data class BKTEvaluationSyncStatus(
   val lastError: BKTEvaluationSyncError?,
 ) {
   enum class State {
-    /** The SDK is starting. Errors are shown in [lastError], but the state stays here until initialize finishes. */
+    /**
+     * No update has worked yet, and polling has not failed yet. A failed initialize does not change
+     * this: polling goes on.
+     */
     INITIALIZING,
 
     /** The last update from the server worked. In polling mode, values can be up to one polling interval old. */
     SYNCED,
 
-    /** The last update failed. The SDK keeps the last known values and keeps retrying. */
+    /** Polling failed, retries included. The SDK keeps the last known values and keeps polling. */
     FAILING,
 
     /** The client was destroyed. This is the last status a listener gets. */
     DESTROYED,
   }
-
-  enum class Source { POLLING, STREAMING }
 }
 
 /**
  * @property cause the error, using the same type that [BKTClient.fetchEvaluations] returns.
  * @property occurredAt when the error happened.
- * @property source where the error came from.
  */
 data class BKTEvaluationSyncError(
   val cause: BKTException,
   val occurredAt: Long,
-  val source: BKTEvaluationSyncStatus.Source,
 )

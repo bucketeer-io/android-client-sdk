@@ -11,6 +11,7 @@ import io.bucketeer.sdk.android.BKTEvaluationSyncStatus.State.DESTROYED
 import io.bucketeer.sdk.android.BKTEvaluationSyncStatus.State.FAILING
 import io.bucketeer.sdk.android.BKTEvaluationSyncStatus.State.INITIALIZING
 import io.bucketeer.sdk.android.BKTEvaluationSyncStatus.State.SYNCED
+import io.bucketeer.sdk.android.internal.Clock
 import io.bucketeer.sdk.android.internal.Constants
 import io.bucketeer.sdk.android.internal.di.ComponentImpl
 import io.bucketeer.sdk.android.internal.di.DataModule
@@ -89,6 +90,28 @@ class BKTClientSyncStatusTest {
     assertThat(status.state).isEqualTo(SYNCED)
     assertThat(status.lastSyncedAt).isNotNull()
     assertThat(status.lastError).isNull()
+  }
+
+  @Test
+  fun `changedAt of INITIALIZING is when the client was created, not when the status is first read`() {
+    var now = 1_000L
+    val dataModule =
+      object : DataModule(ApplicationProvider.getApplicationContext(), user1, config, inMemoryDB = true) {
+        override val clock =
+          object : Clock {
+            override fun currentTimeMillis(): Long = now
+
+            override fun currentTimeSeconds(): Long = now / 1_000
+          }
+      }
+    val client = newClient(dataModule)
+    try {
+      now = 2_000L
+
+      assertThat(client.evaluationSyncStatus().changedAt).isEqualTo(1_000L)
+    } finally {
+      closeClient(client)
+    }
   }
 
   @Test
@@ -239,7 +262,7 @@ class BKTClientSyncStatusTest {
     assertThat(listener.calls.map { it.state }).containsExactly(DESTROYED)
 
     held.release()
-    // The init future completes only after its finally block ran, so the checks below see every
+    // The init future completes only after init reported its result, so the checks below see every
     // listener call that init can make.
     val result = init.get(5, TimeUnit.SECONDS)
     idleMain()

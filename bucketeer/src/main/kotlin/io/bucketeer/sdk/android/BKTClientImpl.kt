@@ -138,7 +138,7 @@ internal class BKTClientImpl(
 
   override fun fetchEvaluations(timeoutMillis: Long?): Future<BKTException?> =
     executor.submit<BKTException?> {
-      fetchEvaluationsSync(component, executor, timeoutMillis)
+      fetchAndReportSuccess(timeoutMillis)
     }
 
   override fun flush(): Future<BKTException?> =
@@ -201,39 +201,24 @@ internal class BKTClientImpl(
     component.evaluationInteractor.refreshCache()
   }
 
-  // Every exit, a throw included, ends INITIALIZING. A failed init sets FAILING, and a throw also
-  // sets lastError.
   internal fun initializeInternal(timeoutMillis: Long): Future<BKTException?> {
-    try {
-      scheduleTasks()
-      listenEvaluationInteractorError()
-      return executor.submit<BKTException?> {
-        val outcome =
-          runCatching {
-            refreshCache()
-            fetchEvaluationsSync(component, executor, timeoutMillis)
-          }
-        finishInitializing(outcome)
-        val result = outcome.getOrThrow()
-        // Posted after scheduleTasks() posted its block, so taskScheduler exists by then.
-        runOnMainThread { taskScheduler?.enableEvaluationTask() }
-        result
-      }
-    } catch (e: Throwable) {
-      // The setup above runs on the caller's thread, before the task, for example building the
-      // evaluation interactor, which reads SharedPreferences.
-      finishInitializing(Result.failure(e))
-      throw e
+    scheduleTasks()
+    listenEvaluationInteractorError()
+    return executor.submit<BKTException?> {
+      refreshCache()
+      val result = fetchAndReportSuccess(timeoutMillis)
+      // Posted after scheduleTasks() posted its block, so taskScheduler exists by then.
+      runOnMainThread { taskScheduler?.enableEvaluationTask() }
+      result
     }
   }
 
-  // A failed fetch already set lastError when it was reported, so only a throw passes an error.
-  private fun finishInitializing(outcome: Result<BKTException?>) {
-    val thrown = outcome.exceptionOrNull()
-    component.evaluationSyncStatusTracker.finishInitializing(
-      succeeded = thrown == null && outcome.getOrNull() == null,
-      error = thrown?.let { BKTException.IllegalStateException("failed when initializing: ${it.message}") },
-    )
+  // Init and a manual fetch. Only a success changes the sync status: a failure here is one try, and
+  // polling reports after its retries.
+  private fun fetchAndReportSuccess(timeoutMillis: Long?): BKTException? {
+    val error = fetchEvaluationsSync(component, executor, timeoutMillis)
+    if (error == null) component.evaluationSyncReporter.reportSuccess()
+    return error
   }
 
   private inline fun <reified T : Any> getBKTEvaluationDetails(

@@ -40,8 +40,11 @@ internal class EvaluationBackgroundTask : BroadcastReceiver() {
 
       if (result == null) {
         logd { "finished background Evaluation polling" }
+        client.component.evaluationSyncReporter.reportSuccess()
       } else {
         loge(result) { "background Evaluation polling finished with error" }
+        // Background polling has no retries, so every failure is reported.
+        client.component.evaluationSyncReporter.reportFailure(result)
       }
 
       // send events if needed
