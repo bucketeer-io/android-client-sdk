@@ -138,7 +138,10 @@ internal class BKTClientImpl(
 
   override fun fetchEvaluations(timeoutMillis: Long?): Future<BKTException?> =
     executor.submit<BKTException?> {
-      fetchEvaluationsSync(component, executor, timeoutMillis)
+      val result = fetchEvaluationsSync(component, executor, timeoutMillis)
+      // Only a success changes the sync status: a failure here is one try, and polling goes on.
+      if (result == null) component.evaluationSyncReporter.reportSuccess()
+      result
     }
 
   override fun flush(): Future<BKTException?> =
@@ -176,6 +179,27 @@ internal class BKTClientImpl(
     component.evaluationInteractor.clearUpdateListeners()
   }
 
+  override fun evaluationSyncStatus(): BKTEvaluationSyncStatus = component.evaluationSyncStatusTracker.getStatus()
+
+  override fun addEvaluationSyncStatusListener(listener: BKTClient.EvaluationSyncStatusListener): String =
+    component.evaluationSyncStatusTracker.addListener(listener)
+
+  override fun removeEvaluationSyncStatusListener(key: String) {
+    component.evaluationSyncStatusTracker.removeListener(key)
+  }
+
+  override fun clearEvaluationSyncStatusListeners() {
+    component.evaluationSyncStatusTracker.clearListeners()
+  }
+
+  /**
+   * Sends DESTROYED to the sync status listeners once, then removes them. Only
+   * [BKTClient.destroy] calls this.
+   */
+  internal fun markSyncStatusDestroyed() {
+    component.evaluationSyncStatusTracker.markDestroyed()
+  }
+
   private fun refreshCache() {
     component.evaluationInteractor.refreshCache()
   }
@@ -186,6 +210,8 @@ internal class BKTClientImpl(
     return executor.submit<BKTException?> {
       refreshCache()
       val result = fetchEvaluationsSync(component, executor, timeoutMillis)
+      // Only a success, as in fetchEvaluations().
+      if (result == null) component.evaluationSyncReporter.reportSuccess()
       // Posted after scheduleTasks() posted its block, so taskScheduler exists by then.
       runOnMainThread { taskScheduler?.enableEvaluationTask() }
       result

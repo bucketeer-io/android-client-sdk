@@ -38,6 +38,7 @@ internal class EvaluationForegroundTask(
     val result = BKTClientImpl.fetchEvaluationsSync(component, executor, null)
     if (result == null) {
       // success
+      component.evaluationSyncReporter.reportSuccess()
       if (retryCount > 0) {
         // retried already, so reschedule with proper interval
         retryCount = 0
@@ -46,7 +47,8 @@ internal class EvaluationForegroundTask(
     } else {
       // error
       if (component.config.pollingInterval <= retryPollingInterval) {
-        // pollingInterval is short enough, do nothing
+        // pollingInterval is short enough, so there is no retry to wait for
+        component.evaluationSyncReporter.reportFailure(result)
         return
       }
       val retried = retryCount > 0
@@ -58,6 +60,8 @@ internal class EvaluationForegroundTask(
           reschedule(retryPollingInterval)
         }
       } else {
+        // No retry is left: only now does the sync status get the failure.
+        component.evaluationSyncReporter.reportFailure(result)
         // we already retried enough, let's get back to daily job
         retryCount = 0
         reschedule(component.config.pollingInterval)

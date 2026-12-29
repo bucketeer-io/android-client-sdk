@@ -4,6 +4,7 @@ import android.os.Handler
 import io.bucketeer.sdk.android.internal.Clock
 import io.bucketeer.sdk.android.internal.IdGenerator
 import io.bucketeer.sdk.android.internal.evaluation.EvaluationInteractor
+import io.bucketeer.sdk.android.internal.evaluation.EvaluationSyncStatusTrackerImpl
 import io.bucketeer.sdk.android.internal.evaluation.storage.EvaluationStorage
 import io.bucketeer.sdk.android.internal.event.EventInteractor
 import io.bucketeer.sdk.android.internal.event.db.EventSQLDao
@@ -25,6 +26,16 @@ internal class InteractorModule(
       idGenerator = idGenerator,
       mainHandler = mainHandler,
       featureTag = featureTag,
+    )
+
+  fun evaluationSyncStatusTracker(
+    clock: Clock,
+    idGenerator: IdGenerator,
+  ): EvaluationSyncStatusTrackerImpl =
+    EvaluationSyncStatusTrackerImpl(
+      clock = clock,
+      idGenerator = idGenerator,
+      postToMain = { mainHandler.post(it) },
     )
 
   fun eventInteractor(
