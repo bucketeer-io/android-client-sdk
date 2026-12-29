@@ -138,7 +138,10 @@ internal class BKTClientImpl(
 
   override fun fetchEvaluations(timeoutMillis: Long?): Future<BKTException?> =
     executor.submit<BKTException?> {
-      fetchAndReportSuccess(timeoutMillis)
+      val result = fetchEvaluationsSync(component, executor, timeoutMillis)
+      // Only a success changes the sync status: a failure here is one try, and polling goes on.
+      if (result == null) component.evaluationSyncReporter.reportSuccess()
+      result
     }
 
   override fun flush(): Future<BKTException?> =
@@ -206,19 +209,13 @@ internal class BKTClientImpl(
     listenEvaluationInteractorError()
     return executor.submit<BKTException?> {
       refreshCache()
-      val result = fetchAndReportSuccess(timeoutMillis)
+      val result = fetchEvaluationsSync(component, executor, timeoutMillis)
+      // Only a success, as in fetchEvaluations().
+      if (result == null) component.evaluationSyncReporter.reportSuccess()
       // Posted after scheduleTasks() posted its block, so taskScheduler exists by then.
       runOnMainThread { taskScheduler?.enableEvaluationTask() }
       result
     }
-  }
-
-  // Init and a manual fetch. Only a success changes the sync status: a failure here is one try, and
-  // polling reports after its retries.
-  private fun fetchAndReportSuccess(timeoutMillis: Long?): BKTException? {
-    val error = fetchEvaluationsSync(component, executor, timeoutMillis)
-    if (error == null) component.evaluationSyncReporter.reportSuccess()
-    return error
   }
 
   private inline fun <reified T : Any> getBKTEvaluationDetails(
