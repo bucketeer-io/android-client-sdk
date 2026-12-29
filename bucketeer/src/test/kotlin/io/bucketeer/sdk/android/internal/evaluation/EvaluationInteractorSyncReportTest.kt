@@ -10,6 +10,7 @@ import io.bucketeer.sdk.android.BKTEvaluationSyncStatus.Source.POLLING
 import io.bucketeer.sdk.android.internal.di.DataModule
 import io.bucketeer.sdk.android.internal.evaluation.RecordingSyncReporter.Report
 import io.bucketeer.sdk.android.internal.evaluation.storage.EvaluationStorage
+import io.bucketeer.sdk.android.internal.evaluation.storage.EvaluationWriteResult
 import io.bucketeer.sdk.android.internal.model.Evaluation
 import io.bucketeer.sdk.android.internal.model.response.ErrorResponse
 import io.bucketeer.sdk.android.internal.model.response.GetEvaluationsResponse
@@ -197,9 +198,9 @@ private class ThrowingStorage(
     evaluationsId: String,
     evaluations: List<Evaluation>,
     evaluatedAt: String,
-  ) {
+  ): EvaluationWriteResult {
     if (throwOnWrite) throw IllegalStateException("storage write failed")
-    delegate.deleteAllAndInsert(evaluationsId, evaluations, evaluatedAt)
+    return delegate.deleteAllAndInsert(evaluationsId, evaluations, evaluatedAt)
   }
 
   override fun update(
@@ -207,7 +208,7 @@ private class ThrowingStorage(
     evaluations: List<Evaluation>,
     archivedFeatureIds: List<String>,
     evaluatedAt: String,
-  ): Boolean {
+  ): EvaluationWriteResult {
     if (throwOnWrite) throw IllegalStateException("storage write failed")
     return delegate.update(evaluationsId, evaluations, archivedFeatureIds, evaluatedAt)
   }
