@@ -3,6 +3,7 @@ package io.bucketeer.sdk.android.internal.evaluation
 import android.os.Handler
 import androidx.annotation.VisibleForTesting
 import io.bucketeer.sdk.android.BKTClient
+import io.bucketeer.sdk.android.BKTEvaluationSyncStatus
 import io.bucketeer.sdk.android.BKTException
 import io.bucketeer.sdk.android.internal.IdGenerator
 import io.bucketeer.sdk.android.internal.evaluation.storage.EvaluationStorage
@@ -29,6 +30,7 @@ internal class EvaluationInteractor(
   private val idGenerator: IdGenerator,
   featureTag: String,
   private val mainHandler: Handler,
+  private val syncReporter: EvaluationSyncReporter,
 ) : StreamingEvaluationInteractor {
   @VisibleForTesting
   internal val updateListeners = mutableMapOf<String, BKTClient.EvaluationUpdateListener>()
@@ -58,24 +60,18 @@ internal class EvaluationInteractor(
     evaluationStorage.setUserAttributesUpdated()
   }
 
-  private fun getEvaluations(
-    user: User,
-    timeoutMillis: Long?,
+  private fun handleEvaluationsResult(
+    result: GetEvaluationsResult,
+    inputs: StoredRequestInputs,
   ): GetEvaluationsResult {
-    val currentEvaluationsId = evaluationStorage.getCurrentEvaluationId()
-    val evaluatedAt = evaluationStorage.getEvaluatedAt()
-    val userAttributesState = evaluationStorage.getUserAttributesState()
-
-    val condition =
-      UserEvaluationCondition(
-        evaluatedAt = evaluatedAt,
-        userAttributesUpdated = userAttributesState.userAttributesUpdated,
-      )
-
-    val result = apiClient.getEvaluations(user, currentEvaluationsId, timeoutMillis, condition)
+    val currentEvaluationsId = inputs.currentEvaluationsId
+    val userAttributesState = inputs.userAttributesState
 
     when (result) {
       is GetEvaluationsResult.Success -> {
+        // Reported before the "Nothing to sync" return and the storage write: the server answered,
+        // so a storage problem below is not a server problem.
+        syncReporter.reportSuccess(BKTEvaluationSyncStatus.Source.POLLING)
         val response = result.value
         val newEvaluationsId = response.userEvaluationsId
 
@@ -105,6 +101,7 @@ internal class EvaluationInteractor(
 
       is GetEvaluationsResult.Failure -> {
         logd(result.error) { "ApiError: ${result.error.message}" }
+        syncReporter.reportFailure(BKTEvaluationSyncStatus.Source.POLLING, result.error)
       }
     }
     return result
@@ -217,17 +214,55 @@ internal class EvaluationInteractor(
     timeoutMillis: Long?,
   ): GetEvaluationsResult {
     var featureTag: String? = null
+    val inputs: StoredRequestInputs
+    val result: GetEvaluationsResult
     try {
       featureTag = evaluationStorage.getFeatureTag()
-      return getEvaluations(user = user, timeoutMillis = timeoutMillis)
+      inputs =
+        StoredRequestInputs(
+          currentEvaluationsId = evaluationStorage.getCurrentEvaluationId(),
+          evaluatedAt = evaluationStorage.getEvaluatedAt(),
+          userAttributesState = evaluationStorage.getUserAttributesState(),
+        )
+      val condition =
+        UserEvaluationCondition(
+          evaluatedAt = inputs.evaluatedAt,
+          userAttributesUpdated = inputs.userAttributesState.userAttributesUpdated,
+        )
+      result = apiClient.getEvaluations(user, inputs.currentEvaluationsId, timeoutMillis, condition)
     } catch (ex: Exception) {
-      loge(ex) { "failed when fetching evaluations: ${ex.message}" }
-      return GetEvaluationsResult.Failure(
-        BKTException.IllegalStateException("failed when fetching evaluations: ${ex.message}"),
-        featureTag ?: "",
-      )
+      // The server did not answer, so nothing was reported yet: this is a sync failure. For example a
+      // storage read that fails, or a request that cannot be built (a negative timeout).
+      val failure = fetchFailure(ex, featureTag)
+      syncReporter.reportFailure(BKTEvaluationSyncStatus.Source.POLLING, failure.error)
+      return failure
+    }
+    try {
+      return handleEvaluationsResult(result = result, inputs = inputs)
+    } catch (ex: Exception) {
+      // The server answered and that was already reported. A storage write failure after that is
+      // not a sync failure.
+      return fetchFailure(ex, featureTag)
     }
   }
+
+  private fun fetchFailure(
+    ex: Exception,
+    featureTag: String?,
+  ): GetEvaluationsResult.Failure {
+    loge(ex) { "failed when fetching evaluations: ${ex.message}" }
+    return GetEvaluationsResult.Failure(
+      BKTException.IllegalStateException("failed when fetching evaluations: ${ex.message}"),
+      featureTag ?: "",
+    )
+  }
+
+  /** The values read from storage that the request needs. */
+  private class StoredRequestInputs(
+    val currentEvaluationsId: String,
+    val evaluatedAt: String,
+    val userAttributesState: UserAttributesState,
+  )
 
   fun refreshCache() {
     evaluationStorage.refreshCache()

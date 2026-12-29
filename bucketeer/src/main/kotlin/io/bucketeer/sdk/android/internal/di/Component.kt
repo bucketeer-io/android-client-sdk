@@ -4,6 +4,8 @@ import android.content.Context
 import com.squareup.moshi.Moshi
 import io.bucketeer.sdk.android.BKTConfig
 import io.bucketeer.sdk.android.internal.evaluation.EvaluationInteractor
+import io.bucketeer.sdk.android.internal.evaluation.EvaluationSyncStatusTracker
+import io.bucketeer.sdk.android.internal.evaluation.EvaluationSyncStatusTrackerImpl
 import io.bucketeer.sdk.android.internal.event.EventInteractor
 import io.bucketeer.sdk.android.internal.user.UserHolder
 import okhttp3.OkHttpClient
@@ -18,6 +20,9 @@ internal interface Component {
 
   /** Shared by every stream connection. */
   val streamHttpClient: OkHttpClient
+
+  // For BKTClient: read the sync status, manage its listeners, init and destroy.
+  val evaluationSyncStatusTracker: EvaluationSyncStatusTracker
 
   fun destroy()
 }
@@ -47,8 +52,20 @@ internal class ComponentImpl(
       evaluationStorage = dataModule.evaluationStorage,
       idGenerator = dataModule.idGenerator,
       featureTag = dataModule.config.featureTag,
+      syncReporter = syncStatusTrackerImpl,
     )
   }
+
+  // One object, given out to each caller as only the interface it uses.
+  private val syncStatusTrackerImpl: EvaluationSyncStatusTrackerImpl by lazy {
+    interactorModule.evaluationSyncStatusTracker(
+      clock = dataModule.clock,
+      idGenerator = dataModule.idGenerator,
+    )
+  }
+
+  override val evaluationSyncStatusTracker: EvaluationSyncStatusTracker
+    get() = syncStatusTrackerImpl
 
   override val eventInteractor: EventInteractor by lazy {
     interactorModule.eventInteractor(
