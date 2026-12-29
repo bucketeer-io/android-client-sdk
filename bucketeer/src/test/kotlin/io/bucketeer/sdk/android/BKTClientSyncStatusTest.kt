@@ -7,7 +7,6 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.squareup.moshi.Moshi
-import io.bucketeer.sdk.android.BKTEvaluationSyncStatus.Source.POLLING
 import io.bucketeer.sdk.android.BKTEvaluationSyncStatus.State.DESTROYED
 import io.bucketeer.sdk.android.BKTEvaluationSyncStatus.State.FAILING
 import io.bucketeer.sdk.android.BKTEvaluationSyncStatus.State.INITIALIZING
@@ -24,6 +23,7 @@ import io.bucketeer.sdk.android.internal.remote.ApiClient
 import io.bucketeer.sdk.android.internal.remote.GetEvaluationsResult
 import io.bucketeer.sdk.android.internal.remote.RegisterEventsResult
 import io.bucketeer.sdk.android.internal.remote.UserEvaluationCondition
+import io.bucketeer.sdk.android.internal.scheduler.EvaluationForegroundTask
 import io.bucketeer.sdk.android.internal.user.toBKTUser
 import io.bucketeer.sdk.android.mocks.user1
 import io.bucketeer.sdk.android.mocks.user1Evaluations
@@ -63,6 +63,7 @@ class BKTClientSyncStatusTest {
         .apiKey("api_key_value")
         .featureTag("feature_tag_value")
         .appVersion("1.2.3")
+        .pollingInterval(MINIMUM_POLLING_INTERVAL_MILLIS)
         .build()
     moshi = DataModule.createMoshi()
   }
@@ -91,7 +92,7 @@ class BKTClientSyncStatusTest {
   }
 
   @Test
-  fun `a 503 at init still returns the error as before, and gives FAILING with that error`() {
+  fun `a 503 at init returns the error as before, and changes nothing in the sync status`() {
     enqueueError(503)
 
     val result = initialize().get()
@@ -99,13 +100,13 @@ class BKTClientSyncStatusTest {
 
     assertThat(result).isInstanceOf(BKTException.ServiceUnavailableException::class.java)
     val status = BKTClient.getInstance().evaluationSyncStatus()
-    assertThat(status.state).isEqualTo(FAILING)
-    assertThat(status.lastError?.cause).isSameInstanceAs(result)
-    assertThat(status.lastError?.source).isEqualTo(POLLING)
+    assertThat(status.state).isEqualTo(INITIALIZING)
+    assertThat(status.lastSyncedAt).isNull()
+    assertThat(status.lastError).isNull()
   }
 
   @Test
-  fun `an init task that ends with a throw gives FAILING with that error, in one listener call`() {
+  fun `an init task that ends with a throw changes nothing in the sync status`() {
     val client = newClient(ErrorThrowingDataModule(ApplicationProvider.getApplicationContext(), config))
     val listener = RecordingListener().also { client.addEvaluationSyncStatusListener(it) }
     try {
@@ -114,14 +115,14 @@ class BKTClientSyncStatusTest {
       assertThrows(ExecutionException::class.java) { future.get() }
       idleMain()
 
-      assertFailingWithInitError(client, listener, "simulated VM error")
+      assertNothingReported(client, listener)
     } finally {
       closeClient(client)
     }
   }
 
   @Test
-  fun `an init that throws before its task starts still throws, and gives FAILING with that error`() {
+  fun `an init that throws before its task starts still throws, and changes nothing in the sync status`() {
     val client = newClient(SetupThrowingDataModule(ApplicationProvider.getApplicationContext(), config))
     val listener = RecordingListener().also { client.addEvaluationSyncStatusListener(it) }
     try {
@@ -129,14 +130,14 @@ class BKTClientSyncStatusTest {
       idleMain()
 
       assertThat(thrown).hasMessageThat().isEqualTo("simulated setup error")
-      assertFailingWithInitError(client, listener, "simulated setup error")
+      assertNothingReported(client, listener)
     } finally {
       closeClient(client)
     }
   }
 
   @Test
-  fun `a storage read that fails before the request at init returns the error, and gives FAILING with that error`() {
+  fun `a storage read that fails before the request at init returns the error, and changes nothing in the sync status`() {
     // A wrong type under the evaluation ID key makes its read throw inside fetch(). The feature tag is
     // saved first, so setup does not clear that key.
     ApplicationProvider
@@ -154,20 +155,14 @@ class BKTClientSyncStatusTest {
 
       assertThat(result).isInstanceOf(BKTException.IllegalStateException::class.java)
       assertThat(server.requestCount).isEqualTo(0)
-      val status = client.evaluationSyncStatus()
-      assertThat(status.state).isEqualTo(FAILING)
-      assertThat(status.lastError?.cause).isSameInstanceAs(result)
-      assertThat(status.lastError?.source).isEqualTo(POLLING)
-      // One call for the failure while INITIALIZING, one for FAILING.
-      assertThat(listener.calls.map { it.state }).containsExactly(INITIALIZING, FAILING).inOrder()
-      assertThat(listener.calls.last()).isEqualTo(status)
+      assertNothingReported(client, listener)
     } finally {
       closeClient(client)
     }
   }
 
   @Test
-  fun `an init whose request cannot be built returns the error, and gives FAILING with that error`() {
+  fun `an init whose request cannot be built returns the error, and changes nothing in the sync status`() {
     val client = newClient(DataModule(ApplicationProvider.getApplicationContext(), user1, config, inMemoryDB = true))
     val listener = RecordingListener().also { client.addEvaluationSyncStatusListener(it) }
     try {
@@ -177,12 +172,7 @@ class BKTClientSyncStatusTest {
 
       assertThat(result).isInstanceOf(BKTException.IllegalStateException::class.java)
       assertThat(server.requestCount).isEqualTo(0)
-      val status = client.evaluationSyncStatus()
-      assertThat(status.state).isEqualTo(FAILING)
-      assertThat(status.lastError?.cause).isSameInstanceAs(result)
-      assertThat(status.lastError?.source).isEqualTo(POLLING)
-      assertThat(listener.calls.map { it.state }).containsExactly(INITIALIZING, FAILING).inOrder()
-      assertThat(listener.calls.last()).isEqualTo(status)
+      assertNothingReported(client, listener)
     } finally {
       closeClient(client)
     }
@@ -206,17 +196,15 @@ class BKTClientSyncStatusTest {
     idleMain()
   }
 
-  private fun assertFailingWithInitError(
+  private fun assertNothingReported(
     client: BKTClientImpl,
     listener: RecordingListener,
-    message: String,
   ) {
     val status = client.evaluationSyncStatus()
-    assertThat(status.state).isEqualTo(FAILING)
-    assertThat(status.lastError?.cause).isInstanceOf(BKTException.IllegalStateException::class.java)
-    assertThat(status.lastError?.cause).hasMessageThat().isEqualTo("failed when initializing: $message")
-    assertThat(status.lastError?.source).isEqualTo(POLLING)
-    assertThat(listener.calls).containsExactly(status)
+    assertThat(status.state).isEqualTo(INITIALIZING)
+    assertThat(status.lastSyncedAt).isNull()
+    assertThat(status.lastError).isNull()
+    assertThat(listener.calls).isEmpty()
   }
 
   @Test
@@ -293,7 +281,7 @@ class BKTClientSyncStatusTest {
     idleMain()
     val client = BKTClient.getInstance()
     val listener = RecordingListener().also { client.addEvaluationSyncStatusListener(it) }
-    val held = holdResponse(errorResponse(500))
+    val held = holdResponse(evaluationsResponse())
     val fetch = client.fetchEvaluations()
 
     // Destroy only after the request reached the server, so the fetch ends after destroy().
@@ -312,7 +300,7 @@ class BKTClientSyncStatusTest {
   }
 
   @Test
-  fun `a poll that gets 500 then 200 gives FAILING then SYNCED, and calls the listener for both`() {
+  fun `a poll that fails, then a fetchEvaluations that works, gives FAILING then SYNCED, and calls the listener for both`() {
     enqueueEvaluations()
     initialize().get()
     idleMain()
@@ -320,7 +308,7 @@ class BKTClientSyncStatusTest {
     val listener = RecordingListener().also { client.addEvaluationSyncStatusListener(it) }
 
     enqueueError(500)
-    client.fetchEvaluations().get()
+    pollOnce(client)
     idleMain()
     enqueueEvaluations()
     client.fetchEvaluations().get()
@@ -330,20 +318,21 @@ class BKTClientSyncStatusTest {
   }
 
   @Test
-  fun `a failed fetchEvaluations reports the failure and still returns the error as before`() {
+  fun `a failed fetchEvaluations returns the error as before, and changes nothing in the sync status`() {
     enqueueEvaluations()
     initialize().get()
     idleMain()
     val client = BKTClient.getInstance()
+    val before = client.evaluationSyncStatus()
+    val listener = RecordingListener().also { client.addEvaluationSyncStatusListener(it) }
 
     enqueueError(500)
     val result = client.fetchEvaluations().get()
     idleMain()
 
     assertThat(result).isInstanceOf(BKTException.InternalServerErrorException::class.java)
-    val status = client.evaluationSyncStatus()
-    assertThat(status.state).isEqualTo(FAILING)
-    assertThat(status.lastError?.cause).isSameInstanceAs(result)
+    assertThat(client.evaluationSyncStatus()).isEqualTo(before)
+    assertThat(listener.calls).isEmpty()
   }
 
   @Test
@@ -374,7 +363,7 @@ class BKTClientSyncStatusTest {
     client.addEvaluationSyncStatusListener { loopers.add(Looper.myLooper()) }
 
     enqueueError(500)
-    client.fetchEvaluations().get()
+    pollOnce(client)
     idleMain()
 
     assertThat(loopers).containsExactly(Looper.getMainLooper())
@@ -387,6 +376,19 @@ class BKTClientSyncStatusTest {
       user1.toBKTUser(),
       1000,
     )
+
+  /**
+   * Runs one foreground poll and waits for its result. The pollingInterval in setup() is too short
+   * for retries, so a failure is reported at once.
+   */
+  private fun pollOnce(client: BKTClient) {
+    val impl = client as BKTClientImpl
+    val task = EvaluationForegroundTask(impl.component, impl.executor)
+    task.start(immediately = true)
+    // The SDK executor has one thread, so this runs after the poll.
+    impl.executor.submit {}.get(5, TimeUnit.SECONDS)
+    task.stop()
+  }
 
   private fun idleMain() {
     shadowOf(Looper.getMainLooper()).idle()

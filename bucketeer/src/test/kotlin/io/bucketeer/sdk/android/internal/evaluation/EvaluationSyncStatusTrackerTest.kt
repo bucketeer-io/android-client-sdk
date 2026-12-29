@@ -17,9 +17,8 @@ import org.junit.Test
 
 /**
  * Rules under test:
- * - The status starts as INITIALIZING. During init, a failure updates lastError only; a success
- *   sets SYNCED at once. An init that ends with an error while still INITIALIZING sets FAILING.
- * - After init, a success sets SYNCED and a failure sets FAILING with a new lastError.
+ * - The status starts as INITIALIZING, until the first report. A success sets SYNCED at once, and a
+ *   failure sets FAILING at once with a new lastError.
  * - Listeners are called on every state change and on every failure. A change to lastSyncedAt
  *   alone calls no listener.
  * - Destroy sets DESTROYED, calls listeners once, then removes them. Later reports do nothing.
@@ -60,7 +59,7 @@ class EvaluationSyncStatusTrackerTest {
   }
 
   @Test
-  fun `a failure during init updates lastError and calls listeners, but the state stays INITIALIZING`() {
+  fun `a reported failure while INITIALIZING sets FAILING at once, in one listener call`() {
     val listener = RecordingListener().also { tracker.addListener(it) }
 
     clock.now = 2_000L
@@ -69,8 +68,8 @@ class EvaluationSyncStatusTrackerTest {
 
     val expected =
       BKTEvaluationSyncStatus(
-        state = INITIALIZING,
-        changedAt = 1_000L,
+        state = FAILING,
+        changedAt = 2_000L,
         lastSyncedAt = null,
         lastError = BKTEvaluationSyncError(error503, occurredAt = 2_000L, source = POLLING),
       )
