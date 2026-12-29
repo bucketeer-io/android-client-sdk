@@ -1,5 +1,6 @@
 package io.bucketeer.sdk.android.internal.scheduler
 
+import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
@@ -155,7 +156,12 @@ class EvaluationBackgroundTaskTest {
     return BKTClient.getInstance() as BKTClientImpl
   }
 
-  /** Runs the receiver that the alarm runs, and waits for the poll it starts. */
+  /**
+   * Runs the receiver that the alarm runs, and waits for the poll it starts.
+   *
+   * No export flag: it protects from other apps, and a unit test has none.
+   */
+  @SuppressLint("UnspecifiedRegisterReceiverFlag")
   private fun pollInBackground(client: BKTClientImpl) {
     val fetchesBefore = fetchCount.get()
     val receiver = EvaluationBackgroundTask()
