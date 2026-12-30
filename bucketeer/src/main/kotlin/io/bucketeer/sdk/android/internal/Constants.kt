@@ -16,7 +16,8 @@ internal object Constants {
     // Longer than the backend heartbeat (25s), so a healthy stream never trips it.
     const val WATCHDOG_TIMEOUT_MILLIS = 70_000L
 
-    // How long the connection may stay broken before giving up, so the caller can fall back to polling.
+    // Max time with no valid evaluations after the first failure, before giving up so the caller can
+    // fall back to polling.
     const val UNHEALTHY_FALLBACK_TIMEOUT_MILLIS = 120_000L
 
     // A connection open this long counts as stable: the next drop backs off from the start.

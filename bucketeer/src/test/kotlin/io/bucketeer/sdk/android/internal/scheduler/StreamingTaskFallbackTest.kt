@@ -5,6 +5,7 @@ import com.google.common.truth.Truth.assertThat
 import io.bucketeer.sdk.android.internal.LoggerHolder
 import io.bucketeer.sdk.android.internal.streaming.fakes.RecordingLogger
 import io.bucketeer.sdk.android.internal.streaming.fakes.StreamingTaskHarness
+import io.bucketeer.sdk.android.internal.streaming.fakes.StreamingTaskHarness.Companion.payload
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -35,6 +36,24 @@ class StreamingTaskFallbackTest {
       latest.simulateBytes()
       scheduler.runCurrent()
     }
+  }
+
+  /** Runs until [timeMillis], answering every new connection. The first connection has index 0. */
+  private fun StreamingTaskHarness.answerConnectionsUntil(
+    timeMillis: Long,
+    answer: (index: Int) -> Unit,
+  ) {
+    while (scheduler.nowMillis < timeMillis) {
+      val before = sources.size
+      scheduler.advanceBy(1)
+      if (sources.size > before) answer(sources.lastIndex)
+    }
+  }
+
+  /** What the server sends when an evaluation fails: an error event, then the end of the stream. */
+  private fun StreamingTaskHarness.serverErrorThenEnd() {
+    event("error", """{"code":"INTERNAL","message":"evaluation failed"}""")
+    error(null)
   }
 
   @Test
@@ -93,6 +112,93 @@ class StreamingTaskFallbackTest {
     assertThat(h.fallbacks).hasSize(1)
     assertThat(h.latestFallback.startCalls).containsExactly(true)
     assertThat(h.scheduler.nowMillis).isGreaterThan(120_000L)
+  }
+
+  @Test
+  fun `a stream that only sends a server error event gives up and starts the fallback`() {
+    // The server answers 200 before it evaluates. When the evaluation fails, it sends an error
+    // event and ends the stream, so no connection delivers a put.
+    val errorOnly = {
+      h.open()
+      h.serverErrorThenEnd()
+    }
+    h.startStreaming()
+    errorOnly()
+
+    // Retries at 1, 3, 7, 15, 31, 61 and 91 s. The next one, at 121 s, is past the 120 s window.
+    h.answerConnectionsUntil(120_999) { errorOnly() }
+    assertThat(h.fallbacks).isEmpty()
+
+    h.answerConnectionsUntil(121_000) { errorOnly() }
+    assertThat(h.fallbacks).hasSize(1)
+    assertThat(h.latestFallback.startCalls).containsExactly(true)
+  }
+
+  @Test
+  fun `a put then an error on every connection does not give up`() {
+    // The server has no holdout data: it sends the put, then an error event, and ends the stream
+    // so that the SDK reconnects. Every connection still delivers evaluations.
+    val putThenError = {
+      h.open()
+      h.event("put", payload())
+      h.serverErrorThenEnd()
+    }
+    h.startStreaming()
+    putThenError()
+
+    h.answerConnectionsUntil(180_000) { putThenError() }
+
+    assertThat(h.fallbacks).isEmpty()
+    // It kept retrying: at 0, 1, 3, 7, 15, 31, 61, 91, 121 and 151 s.
+    assertThat(h.sources).hasSize(10)
+  }
+
+  @Test
+  fun `a failed patch after a long working connection retries with backoff`() {
+    h.startStreaming()
+    h.error(503) // the window starts at 0
+    h.scheduler.advanceBy(1_000)
+    assertThat(h.sources).hasSize(2)
+
+    // The second connection works for 5 minutes: a put, then heartbeats.
+    h.open()
+    h.event("put", payload())
+    repeat(10) {
+      h.scheduler.advanceBy(30_000)
+      h.latest.simulateBytes()
+      h.scheduler.runCurrent()
+    }
+
+    // The server fails to evaluate a patch.
+    h.serverErrorThenEnd()
+    h.scheduler.advanceBy(1_000)
+
+    assertThat(h.fallbacks).isEmpty()
+    assertThat(h.sources).hasSize(3)
+  }
+
+  @Test
+  fun `a put after failed tries restarts the give-up window`() {
+    val answer = { index: Int ->
+      if (index == 7) { // at 91 s
+        h.open()
+        h.event("put", payload())
+        h.error(null)
+      } else {
+        h.error(503)
+      }
+    }
+    h.startStreaming()
+    answer(0)
+
+    // Counted from the first failure, the stream would give up at 121 s.
+    h.answerConnectionsUntil(200_000, answer)
+    assertThat(h.fallbacks).isEmpty()
+
+    // Counted from the put, 211 s is exactly 120 s (not over). The next retry, at 241 s, gives up.
+    h.answerConnectionsUntil(241_000, answer)
+    assertThat(h.fallbacks).hasSize(1)
+    assertThat(h.latestFallback.startCalls).containsExactly(true)
   }
 
   @Test

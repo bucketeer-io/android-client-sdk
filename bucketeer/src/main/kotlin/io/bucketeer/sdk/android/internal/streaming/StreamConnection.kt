@@ -16,7 +16,8 @@ internal class StreamConnectionCallbacks(
   val onOpen: () -> Unit,
   /**
    * Called only when this connection gives up: a terminal status, a non-recoverable status, or
-   * unhealthy for more than 120 s. Short drops heal on their own and do NOT call this.
+   * no valid evaluations for more than 120 s after the first failure. Short drops heal on their
+   * own and do NOT call this.
    */
   val onError: (StreamConnectionErrorInfo) -> Unit,
 )
@@ -26,6 +27,14 @@ internal class StreamConnectionCallbacks(
  *
  * Not thread-safe: call it, and deliver its event sources' callbacks, on the SDK executor. It
  * never posts work by itself.
+ *
+ * Two separate signals:
+ * - alive: bytes are arriving. Restarts only the 70 s silence timer.
+ * - working: the stream delivered valid evaluations. Only the caller can tell, so it calls
+ *   [markWorking]. Only that clears the 120 s give-up window.
+ *
+ * Alive does not mean working: the server can answer 200, send an `error` event and end the
+ * stream, every time. In this class, "unhealthy" means "not working".
  *
  * Create a new one each time a stream opens. Don't [start] a stopped one again: its unhealthy
  * window and backoff carry over.
@@ -52,8 +61,8 @@ internal class StreamConnection(
   private var reconnectTimer: Cancellable? = null
   private var backoffResetTimer: Cancellable? = null
 
-  /** Scheduler time when the current unhealthy period started. null while healthy. */
-  private var unhealthySince: Long? = null
+  /** Scheduler time of the first failure since the stream last worked. null while it works. */
+  private var notWorkingSince: Long? = null
   private var isActive = false
 
   fun start() {
@@ -65,7 +74,7 @@ internal class StreamConnection(
    * External reconnect (for example after the user attributes change): a fresh request and a
    * reset backoff.
    *
-   * Deliberately does NOT clear [unhealthySince]: an already unhealthy connection keeps its 120 s
+   * Deliberately does NOT clear [notWorkingSince]: an already unhealthy connection keeps its 120 s
    * give-up deadline. Otherwise an app updating user attributes more often than that would put
    * off the polling fallback forever while the stream endpoint stays down.
    */
@@ -111,14 +120,15 @@ internal class StreamConnection(
         callbacks.onOpen()
       }
     }
-    // Every chunk, even a heartbeat comment alone, proves the connection is delivering bytes.
+    // Every chunk, even a heartbeat comment alone, keeps the connection alive. It does not prove
+    // that the stream works: see markWorking().
     es.onBytesReceived = {
-      if (isCurrent(es)) markHealthy()
+      if (isCurrent(es)) markAlive()
     }
     // Wired whether or not onUnhandledMessage is set, so liveness tracking doesn't depend on it.
     es.onMessage = { event ->
       if (isCurrent(es)) {
-        markHealthy()
+        markAlive()
         onUnhandledMessage?.invoke(event.data)
       }
     }
@@ -127,7 +137,7 @@ internal class StreamConnection(
       .forEach { (name, handler) ->
         es.addEventListener(name) { event ->
           if (isCurrent(es)) {
-            markHealthy()
+            markAlive()
             handler(event.data)
           }
         }
@@ -169,8 +179,8 @@ internal class StreamConnection(
     closeEventSource()
     if (!isActive) return
     val now = scheduler.nowMillis
-    val since = unhealthySince ?: now
-    unhealthySince = since
+    val since = notWorkingSince ?: now
+    notWorkingSince = since
     if (now - since > Constants.Streaming.UNHEALTHY_FALLBACK_TIMEOUT_MILLIS) {
       callbacks.onError(StreamConnectionErrorInfo(terminal = false))
       return
@@ -179,8 +189,18 @@ internal class StreamConnection(
     reconnectTimer = scheduler.schedule(backoff.nextDelayMillis()) { openConnection() }
   }
 
-  private fun markHealthy() {
-    unhealthySince = null
+  /**
+   * The caller got valid evaluations from this stream, so the give-up window is cleared.
+   *
+   * The caller decides when the stream works, but the window is stored and checked here, because
+   * only this class sees every connection end.
+   */
+  fun markWorking() {
+    notWorkingSince = null
+  }
+
+  /** Bytes arrived. Restarts only the silence timer. */
+  private fun markAlive() {
     resetWatchdog()
   }
 
