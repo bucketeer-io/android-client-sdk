@@ -18,6 +18,8 @@ internal class EvaluationForegroundTask(
   StreamingFallbackTask {
   private var scheduledFuture: ScheduledFuture<*>? = null
 
+  // Written on the executor, read by start() on the main thread.
+  @Volatile
   private var retryCount: Int = 0
 
   private fun reschedule(
@@ -72,7 +74,8 @@ internal class EvaluationForegroundTask(
    * drop doesn't leave evaluations stale for a whole pollingInterval.
    */
   override fun start(immediately: Boolean) {
-    val interval = component.config.pollingInterval
+    // A retry was pending when stop() ran: continue at the retry interval.
+    val interval = if (retryCount > 0) retryPollingInterval else component.config.pollingInterval
     reschedule(interval, if (immediately) 0 else interval)
   }
 
