@@ -232,6 +232,94 @@ class EvaluationForegroundTaskTest {
   }
 
   @Test
+  fun `retry - should continue the remaining retries after stop and start`() {
+    task =
+      EvaluationForegroundTask(
+        component,
+        executor,
+        retryPollingInterval = 300,
+        maxRetryCount = 3,
+      )
+
+    repeat(5) {
+      server.enqueueResponse(moshi, 500, ErrorResponse(ErrorResponse.ErrorDetail(500, "500 error")))
+    }
+
+    task.start()
+
+    // initial request
+    val (time1, _) = measureTimeMillisWithResult { server.takeRequest(2, TimeUnit.SECONDS) }
+    assertThat(time1).isAtLeast(990L)
+
+    // The poll runs on this executor: once this returns, the failure is handled and a retry is pending.
+    executor.submit {}.get(2, TimeUnit.SECONDS)
+    task.stop()
+    task.start()
+
+    // retry request 1
+    val (time2, _) = measureTimeMillisWithResult { server.takeRequest(2, TimeUnit.SECONDS) }
+    assertThat(time2).isAtLeast(290L)
+    assertThat(time2).isLessThan(800L)
+
+    // retry request 2
+    val (time3, _) = measureTimeMillisWithResult { server.takeRequest(2, TimeUnit.SECONDS) }
+    assertThat(time3).isAtLeast(290L)
+    assertThat(time3).isLessThan(800L)
+
+    // retry request 3
+    val (time4, _) = measureTimeMillisWithResult { server.takeRequest(2, TimeUnit.SECONDS) }
+    assertThat(time4).isAtLeast(290L)
+    assertThat(time4).isLessThan(800L)
+
+    // back to normal interval: stop and start added no extra retries
+    val (time5, _) = measureTimeMillisWithResult { server.takeRequest(2, TimeUnit.SECONDS) }
+    assertThat(time5).isAtLeast(990L)
+  }
+
+  @Test
+  fun `retry - should back to normal interval when the first request after stop and start succeeds`() {
+    task =
+      EvaluationForegroundTask(
+        component,
+        executor,
+        retryPollingInterval = 300,
+        maxRetryCount = 3,
+      )
+
+    server.enqueueResponse(moshi, 500, ErrorResponse(ErrorResponse.ErrorDetail(500, "500 error")))
+    repeat(2) {
+      server.enqueueResponse(
+        moshi,
+        200,
+        GetEvaluationsResponse(
+          evaluations = user1Evaluations,
+          userEvaluationsId = "user_evaluations_id_value",
+        ),
+      )
+    }
+
+    task.start()
+
+    // initial request
+    val (time1, _) = measureTimeMillisWithResult { server.takeRequest(2, TimeUnit.SECONDS) }
+    assertThat(time1).isAtLeast(990L)
+
+    // The poll runs on this executor: once this returns, the failure is handled and a retry is pending.
+    executor.submit {}.get(2, TimeUnit.SECONDS)
+    task.stop()
+    task.start()
+
+    // retry request 1
+    val (time2, _) = measureTimeMillisWithResult { server.takeRequest(2, TimeUnit.SECONDS) }
+    assertThat(time2).isAtLeast(290L)
+    assertThat(time2).isLessThan(800L)
+
+    // back to normal interval after successful request
+    val (time3, _) = measureTimeMillisWithResult { server.takeRequest(2, TimeUnit.SECONDS) }
+    assertThat(time3).isAtLeast(990L)
+  }
+
+  @Test
   fun `retry - should not retry when pollingInterval is short enough`() {
     // Set up a config with pollingInterval <= retryPollingInterval
     val shortPollingConfig =
