@@ -214,9 +214,11 @@ internal class ApiClientImpl(
 
   private inline fun <reified T> T.toJson(): String = moshi.adapter(T::class.java).toJson(this)
 
+  // Closes the body after reading it: OkHttp leaks the connection if a response is not closed.
+  // Code that returns or throws before calling this must close the response itself.
   private inline fun <reified T> Response.fromJson(): T? {
     val adapter = moshi.adapter(T::class.java)
-    return adapter.fromJson(this.body!!.source())
+    return this.body!!.use { adapter.fromJson(it.source()) }
   }
 
   private inline fun <reified T> T.toJsonRequestBody(): RequestBody =
